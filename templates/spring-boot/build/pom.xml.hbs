@@ -19,13 +19,13 @@
 
     <properties>
         <java.version>{{toolchain.java.version}}</java.version>
-        <springdoc.version>{{#if (eq toolchain.springBoot.line "3.5")}}2.8.13{{else}}3.2.0{{/if}}</springdoc.version>
+        <springdoc.version>{{toolchain.springBoot.springdocVersion}}</springdoc.version>
     </properties>
 
     <dependencies>
         <dependency>
             <groupId>org.springframework.boot</groupId>
-            <artifactId>{{#if (eq toolchain.springBoot.line "3.5")}}spring-boot-starter-web{{else}}spring-boot-starter-webmvc{{/if}}</artifactId>
+            <artifactId>spring-boot-starter-webmvc</artifactId>
         </dependency>
         <dependency>
             <groupId>org.springframework.boot</groupId>
@@ -46,21 +46,14 @@
         </dependency>
 {{#if (eq project.options.migrationTool "liquibase")}}
         <dependency>
-            <groupId>org.liquibase</groupId>
-            <artifactId>liquibase-core</artifactId>
-        </dependency>
-{{else}}
-{{#if (eq toolchain.springBoot.line "3.5")}}
-        <dependency>
-            <groupId>org.flywaydb</groupId>
-            <artifactId>flyway-core</artifactId>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-liquibase</artifactId>
         </dependency>
 {{else}}
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-starter-flyway</artifactId>
         </dependency>
-{{/if}}
 {{/if}}
 {{#if (or (eq project.options.auth "jwt") (eq project.options.auth "oidc") (eq project.options.auth "keycloak") (eq project.options.auth "auth0"))}}
         <dependency>
@@ -108,13 +101,11 @@
             <artifactId>h2</artifactId>
             <scope>runtime</scope>
         </dependency>
-{{#unless (eq toolchain.springBoot.line "3.5")}}
         <dependency>
             <groupId>org.springframework.boot</groupId>
             <artifactId>spring-boot-h2console</artifactId>
             <scope>runtime</scope>
         </dependency>
-{{/unless}}
 {{/if}}
         <dependency>
             <groupId>org.springframework.boot</groupId>

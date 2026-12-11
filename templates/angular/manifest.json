@@ -6,6 +6,7 @@
     { "template": "root/angular.json.hbs", "destination": "angular.json" },
     { "template": "root/tsconfig.json.hbs", "destination": "tsconfig.json" },
     { "template": "root/tsconfig.app.json.hbs", "destination": "tsconfig.app.json" },
+    { "template": "root/tsconfig.spec.json.hbs", "destination": "tsconfig.spec.json" },
     { "template": "root/.gitignore.hbs", "destination": ".gitignore" },
     { "template": "root/README.md.hbs", "destination": "README.md" },
     { "template": "src/index.html.hbs", "destination": "src/index.html" },

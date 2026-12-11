@@ -129,7 +129,23 @@ test('toolchain flags flow into build files, metadata, and the pre-generation su
     );
     assert.equal(packageJson.dependencies['@angular/core'], '^20.3.0');
     assert.equal(packageJson.engines.node, '^20.19.0 || ^22.12.0 || >=24.0.0');
-    assert.equal(packageJson.devDependencies.typescript, '~5.8.0');
+    assert.equal(packageJson.devDependencies.typescript, '~5.9.2');
+    assert.ok(packageJson.devDependencies.karma);
+    assert.equal(packageJson.devDependencies.vitest, undefined);
+    assert.equal(packageJson.scripts.test, 'ng test');
+
+    const angularJson = JSON.parse(
+      await readFile(path.join(cwd, 'demo', 'demo-ui', 'angular.json'), 'utf8'),
+    );
+    assert.equal(angularJson.projects['demo-ui'].architect.test.builder, '@angular/build:karma');
+    assert.match(
+      await readFile(path.join(cwd, 'demo', 'demo-ui', 'tsconfig.spec.json'), 'utf8'),
+      /"jasmine"/,
+    );
+    assert.match(
+      await readFile(path.join(cwd, 'demo', 'demo-ui', 'src/app/app.config.ts'), 'utf8'),
+      /provideZonelessChangeDetection\(\)/,
+    );
 
     const metadata = JSON.parse(
       await readFile(path.join(cwd, 'demo', '.cleanstack', 'project.json'), 'utf8'),
@@ -179,7 +195,25 @@ test('config versions drive generation and invalid combinations fail before writ
       await readFile(path.join(cwd, 'demo', 'demo-ui', 'package.json'), 'utf8'),
     );
     assert.equal(packageJson.dependencies['@angular/core'], '^21.2.0');
-    assert.equal(packageJson.devDependencies.typescript, '~5.9.0');
+    assert.equal(packageJson.devDependencies.typescript, '~5.9.2');
+    assert.ok(packageJson.devDependencies.vitest);
+    assert.equal(packageJson.devDependencies.karma, undefined);
+
+    const angularJson = JSON.parse(
+      await readFile(path.join(cwd, 'demo', 'demo-ui', 'angular.json'), 'utf8'),
+    );
+    assert.equal(
+      angularJson.projects['demo-ui'].architect.test.builder,
+      '@angular/build:unit-test',
+    );
+    assert.match(
+      await readFile(path.join(cwd, 'demo', 'demo-ui', 'tsconfig.spec.json'), 'utf8'),
+      /"vitest\/globals"/,
+    );
+    assert.doesNotMatch(
+      await readFile(path.join(cwd, 'demo', 'demo-ui', 'src/app/app.config.ts'), 'utf8'),
+      /provideZonelessChangeDetection/,
+    );
     const metadata = JSON.parse(
       await readFile(path.join(cwd, 'demo', '.cleanstack', 'project.json'), 'utf8'),
     );

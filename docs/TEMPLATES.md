@@ -290,10 +290,10 @@ The context passed to every template has three layers:
 
 Version data is exposed in two shapes:
 
-| Variable    | Shape                                                                                                                             | Use for                                                      |
-| ----------- | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
-| `versions`  | `{ java: 21, springBoot: "4.1", angular: 22 }` (the selected lines/majors)                                                        | equality checks such as `(eq versions.angular 20)`           |
-| `toolchain` | Pinned resolved data: `java.version`, `springBoot.line`, `springBoot.version`, `angular.major`, `angular.version`, `angular.node` | emitted values such as versions, artifact names, Node ranges |
+| Variable    | Shape                                                                                                                                                                                                                                                   | Use for                                                                    |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| `versions`  | `{ java: 21, springBoot: "4.1", angular: 22 }` (the selected lines/majors)                                                                                                                                                                              | equality checks such as `(eq versions.angular 20)`                         |
+| `toolchain` | Pinned resolved data: `java.version`, `springBoot.line`, `springBoot.version`, `springBoot.springdocVersion`, `angular.major`, `angular.version`, `angular.node`, `angular.typescript`, `angular.testRunner`, `angular.zoneless`, `angular.testTooling` | emitted values such as versions, artifact names, Node ranges, test tooling |
 
 Prefer `toolchain.*` for output and `versions.*` only when behavior changes.
 The `TemplateEngine` adds both objects when it is constructed with `versions`
@@ -650,11 +650,20 @@ Use `when` when the file should not be generated at all.
 | -------------------------------------------------- | ------------------------------------------------- |
 | Version number, artifact id, Node range            | `{{toolchain.*}}` interpolation                   |
 | One starter or dependency name differs             | Short `{{#if}}` in the shared template            |
+| Spring Boot 4 starter set differs from 3.5         | `spring-boot-3.5/build/…` overlay                 |
+| Spring Boot 3.5 actuator probes need extra config  | Short `{{#if}}` in `application.yml`              |
+| Angular test runner, TypeScript, or zoneless mode  | `toolchain.*` plus a small conditional            |
 | Angular control flow syntax differs by major       | Versioned page/fragment partial (`angular-20/…`)  |
 | Spring Security filter-chain style differs         | Versioned security partial (`spring-boot-3.5/…`)  |
 | Java language feature or whole class shape differs | `java-17/…` overlay or a small conditional        |
 | File exists only for some versions                 | Manifest `when: { "versions.springBoot": [...] }` |
 | Same divergent block repeated across templates     | One versioned partial, shared callers             |
+
+Spring Security 6.5 (Boot 3.5) and 7.x (Boot 4.x) both accept the lambda DSL,
+so the security templates stay shared for the current matrix. Likewise,
+`@if`, `@for`, and `@defer` work across Angular 20-22, so those pages stay
+shared. Keep the overlay options for a future line that removes an API the
+templates use.
 
 ### Adding a new version
 

@@ -18,8 +18,8 @@ function applies(entry, options) {
   );
 }
 
-function createContext(auth) {
-  const versions = resolveVersions();
+function createContext(auth, requestedVersions) {
+  const versions = resolveVersions(requestedVersions);
   const project = {
     name: 'demo-shop',
     packageName: 'com.acme.shop',
@@ -47,12 +47,13 @@ function createContext(auth) {
   };
 }
 
-async function renderProject(auth) {
-  const context = createContext(auth);
+async function renderProject(auth, requestedVersions) {
+  const context = createContext(auth, requestedVersions);
   const engine = new TemplateEngine({
     projectRoot: path.join(repositoryRoot, 'tests', '.render'),
     userTemplatesDir: path.join(repositoryRoot, 'tests', '.render', 'user'),
-    builtInTemplatesDir: templateRoot,
+    builtInTemplatesDir: path.join(repositoryRoot, 'templates'),
+    versions: context.versions,
   });
 
   const files = new Map();
@@ -62,7 +63,7 @@ async function renderProject(auth) {
     const items = entry.forEach === 'entities' ? [] : [undefined];
     for (const item of items) {
       const entryContext = item ? { ...context, entity: item } : context;
-      files.set(entry.destination, await engine.render(entry.template, entryContext));
+      files.set(entry.destination, await engine.render(`angular/${entry.template}`, entryContext));
     }
   }
   return files;
@@ -134,6 +135,64 @@ test('omits authentication files and providers when authentication is disabled',
   assert.match(files.get('src/environments/environment.ts'), /authMode: 'none'/);
 });
 
+test('renders Angular 20 with Karma and an explicit zoneless provider', async () => {
+  const files = await renderProject('none', { angular: 20, springBoot: '4.1', java: 21 });
+  const packageJson = JSON.parse(files.get('package.json'));
+  const angularJson = JSON.parse(files.get('angular.json'));
+
+  assert.equal(packageJson.dependencies['@angular/core'], '^20.3.0');
+  assert.equal(packageJson.devDependencies.typescript, '~5.9.2');
+  assert.equal(packageJson.scripts.test, 'ng test');
+  assert.equal(packageJson.devDependencies.vitest, undefined);
+  assert.equal(packageJson.devDependencies.jsdom, undefined);
+  assert.ok(packageJson.devDependencies['@types/jasmine']);
+  assert.ok(packageJson.devDependencies.karma);
+  assert.equal(angularJson.projects['demo-shop'].architect.test.builder, '@angular/build:karma');
+  assert.match(files.get('tsconfig.spec.json'), /"outDir"/);
+  assert.match(files.get('tsconfig.spec.json'), /"jasmine"/);
+  assert.match(files.get('src/app/app.config.ts'), /provideZonelessChangeDetection\(\)/);
+  assert.match(files.get('src/app/app.component.spec.ts'), /provideZonelessChangeDetection\(\)/);
+  assert.match(files.get('src/app/pages/home/home.component.html'), /@defer \(on viewport\)/);
+});
+
+test('renders Angular 21 with Vitest and no redundant zoneless provider', async () => {
+  const files = await renderProject('none', { angular: 21, springBoot: '4.0', java: 21 });
+  const packageJson = JSON.parse(files.get('package.json'));
+  const angularJson = JSON.parse(files.get('angular.json'));
+
+  assert.equal(packageJson.dependencies['@angular/core'], '^21.2.0');
+  assert.equal(packageJson.devDependencies.typescript, '~5.9.2');
+  assert.equal(packageJson.devDependencies.vitest, '^4.0.8');
+  assert.equal(packageJson.devDependencies.jsdom, '^28.0.0');
+  assert.equal(packageJson.devDependencies.karma, undefined);
+  assert.equal(
+    angularJson.projects['demo-shop'].architect.test.builder,
+    '@angular/build:unit-test',
+  );
+  assert.match(files.get('tsconfig.spec.json'), /"outDir"/);
+  assert.match(files.get('tsconfig.spec.json'), /"vitest\/globals"/);
+  assert.doesNotMatch(files.get('src/app/app.config.ts'), /provideZonelessChangeDetection/);
+  assert.match(files.get('src/app/app.config.ts'), /provideBrowserGlobalErrorListeners\(\)/);
+});
+
+test('renders Angular 22 with the current Vitest and TypeScript versions', async () => {
+  const files = await renderProject('none');
+  const packageJson = JSON.parse(files.get('package.json'));
+  const angularJson = JSON.parse(files.get('angular.json'));
+
+  assert.equal(packageJson.dependencies['@angular/core'], '^22.2.0');
+  assert.equal(packageJson.devDependencies.typescript, '~6.0.2');
+  assert.equal(packageJson.devDependencies.vitest, '^5.0.0');
+  assert.equal(packageJson.devDependencies.jsdom, '^30.0.0');
+  assert.equal(
+    angularJson.projects['demo-shop'].architect.test.builder,
+    '@angular/build:unit-test',
+  );
+  assert.match(files.get('tsconfig.spec.json'), /"vitest\/globals"/);
+  assert.doesNotMatch(files.get('tsconfig.spec.json'), /"outDir"/);
+  assert.doesNotMatch(files.get('src/app/app.config.ts'), /provideZonelessChangeDetection/);
+});
+
 test('every Angular template is referenced by the manifest', async () => {
   const referenced = new Set(
     manifest.files.map((entry) => path.join(templateRoot, entry.template)),
@@ -144,6 +203,9 @@ test('every Angular template is referenced by the manifest', async () => {
     for (const entry of entries) {
       const entryPath = path.join(directory, entry.name);
       if (entry.isDirectory()) {
+        // Version overlays replace a shared template, so they are resolved by
+        // the engine rather than listed as separate manifest entries.
+        if (entry.name === 'versions' && directory === templateRoot) continue;
         await collect(entryPath);
       } else if (entry.name.endsWith('.hbs')) {
         assert.ok(

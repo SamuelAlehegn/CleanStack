@@ -9,7 +9,8 @@
   "scripts": {
     "start": "ng serve",
     "build": "ng build",
-    "build:development": "ng build --configuration development"
+    "build:development": "ng build --configuration development",
+    "test": "ng test"
   },
   "dependencies": {
     "@angular/common": "{{toolchain.angular.version}}",
@@ -29,7 +30,18 @@
     "@angular/cli": "{{toolchain.angular.version}}",
     "@angular/compiler-cli": "{{toolchain.angular.version}}",
     "@openapitools/openapi-generator-cli": "^2.42.0",
-    "@types/jasmine": "^5.1.0",
-    "typescript": "{{#if (eq versions.angular 20)}}~5.8.0{{else}}{{#if (eq versions.angular 21)}}~5.9.0{{else}}~6.0.0{{/if}}{{/if}}"
+{{#if (eq toolchain.angular.testRunner "karma")}}
+    "@types/jasmine": "~5.1.0",
+    "jasmine-core": "~5.9.0",
+    "karma": "~6.4.0",
+    "karma-chrome-launcher": "~3.2.0",
+    "karma-coverage": "~2.2.0",
+    "karma-jasmine": "~5.1.0",
+    "karma-jasmine-html-reporter": "~2.1.0",
+{{else}}
+    "jsdom": "{{toolchain.angular.testTooling.jsdom}}",
+    "vitest": "{{toolchain.angular.testTooling.vitest}}",
+{{/if}}
+    "typescript": "{{toolchain.angular.typescript}}"
   }
 }

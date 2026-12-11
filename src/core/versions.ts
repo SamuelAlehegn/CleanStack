@@ -54,8 +54,18 @@ export interface SpringBootRelease {
   line: SpringBootLine;
   /** Exact patch the generator pins; resolution keys off `line`, not the patch. */
   version: string;
+  /** springdoc-openapi line built for this Spring Boot line. */
+  springdocVersion: string;
   java: readonly JavaVersion[];
   support: SupportLevel;
+}
+
+/** Test tooling that changes with the Angular major. */
+export interface AngularTestTooling {
+  /** Vitest range for majors that use the `@angular/build:unit-test` runner. */
+  vitest?: string;
+  /** DOM environment required by Vitest. */
+  jsdom?: string;
 }
 
 export interface AngularRelease {
@@ -64,6 +74,16 @@ export interface AngularRelease {
   version: string;
   /** Node engine range copied from the upstream package metadata. */
   node: string;
+  /** TypeScript range accepted by the Angular compiler. */
+  typescript: string;
+  /** Unit-test runner used by the generated workspace. */
+  testRunner: 'karma' | 'vitest';
+  /**
+   * Whether the app must register `provideZonelessChangeDetection()` itself.
+   * Newer Angular majors enable zoneless change detection for new apps.
+   */
+  zoneless: 'provider' | 'default';
+  testTooling: AngularTestTooling;
   support: SupportLevel;
 }
 
@@ -94,27 +114,58 @@ export const COMPATIBILITY_MATRIX: CompatibilityMatrix = {
   },
   springBoot: [
     // Patch values are pinned per generator release; the resolver keys off the line.
-    { line: '3.5', version: '3.5.6', java: [17, 21], support: 'legacy' },
-    { line: '4.0', version: '4.0.6', java: [21, 25], support: 'supported' },
-    { line: '4.1', version: '4.1.2', java: [21, 25], support: 'default' },
+    // springdoc 2.x tracks Spring Boot 3; springdoc 3.0 and 3.2 target Boot 4.0 and 4.1.
+    {
+      line: '3.5',
+      version: '3.5.6',
+      springdocVersion: '2.8.13',
+      java: [17, 21],
+      support: 'legacy',
+    },
+    {
+      line: '4.0',
+      version: '4.0.6',
+      springdocVersion: '3.0.3',
+      java: [21, 25],
+      support: 'supported',
+    },
+    {
+      line: '4.1',
+      version: '4.1.2',
+      springdocVersion: '3.2.0',
+      java: [21, 25],
+      support: 'default',
+    },
   ],
   angular: [
     {
       major: 20,
       version: '^20.3.0',
       node: '^20.19.0 || ^22.12.0 || >=24.0.0',
+      typescript: '~5.9.2',
+      testRunner: 'karma',
+      zoneless: 'provider',
+      testTooling: {},
       support: 'legacy',
     },
     {
       major: 21,
       version: '^21.2.0',
       node: '^20.19.0 || ^22.12.0 || >=24.0.0',
+      typescript: '~5.9.2',
+      testRunner: 'vitest',
+      zoneless: 'default',
+      testTooling: { vitest: '^4.0.8', jsdom: '^28.0.0' },
       support: 'supported',
     },
     {
       major: 22,
       version: '^22.2.0',
       node: '^22.22.3 || ^24.15.0 || ^26.0.0',
+      typescript: '~6.0.2',
+      testRunner: 'vitest',
+      zoneless: 'default',
+      testTooling: { vitest: '^5.0.0', jsdom: '^30.0.0' },
       support: 'default',
     },
   ],
@@ -122,8 +173,16 @@ export const COMPATIBILITY_MATRIX: CompatibilityMatrix = {
 
 export interface ToolchainContext {
   java: { version: JavaVersion };
-  springBoot: { line: SpringBootLine; version: string };
-  angular: { major: AngularVersion; version: string; node: string };
+  springBoot: { line: SpringBootLine; version: string; springdocVersion: string };
+  angular: {
+    major: AngularVersion;
+    version: string;
+    node: string;
+    typescript: string;
+    testRunner: AngularRelease['testRunner'];
+    zoneless: AngularRelease['zoneless'];
+    testTooling: AngularTestTooling;
+  };
 }
 
 export type TemplatePack = 'spring-boot' | 'angular' | 'project';
@@ -335,8 +394,20 @@ export function buildToolchainContext(versions: VersionConfig): ToolchainContext
   const angular = getAngularRelease(versions.angular);
   return {
     java: { version: versions.java },
-    springBoot: { line: springBoot.line, version: springBoot.version },
-    angular: { major: angular.major, version: angular.version, node: angular.node },
+    springBoot: {
+      line: springBoot.line,
+      version: springBoot.version,
+      springdocVersion: springBoot.springdocVersion,
+    },
+    angular: {
+      major: angular.major,
+      version: angular.version,
+      node: angular.node,
+      typescript: angular.typescript,
+      testRunner: angular.testRunner,
+      zoneless: angular.zoneless,
+      testTooling: angular.testTooling,
+    },
   };
 }
 
