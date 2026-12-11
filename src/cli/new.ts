@@ -168,7 +168,7 @@ export async function runNewCommand(args: string[], options: NewCommandOptions):
     dryRun,
   });
   // Project-level template overrides resolve from the directory the command runs in.
-  const engine = new TemplateEngine({ projectRoot: cwd });
+  const engine = new TemplateEngine({ projectRoot: cwd, versions: project.versions });
   // Rerunning `new` over an existing project should diff descriptors against
   // the stored model so field changes become new update migrations instead of
   // silently leaving the schema behind.

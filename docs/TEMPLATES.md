@@ -9,6 +9,7 @@ This document covers:
 - where templates are loaded from and how overrides resolve
 - every template in the built-in packs
 - the variables, entity fields, and helpers available to templates
+- how to add version-specific templates, overlays, and partials
 - how to create a custom template pack
 - best practices for writing safe, maintainable templates
 
@@ -33,7 +34,9 @@ exists wins, per template file:
 | 3        | `<package>/templates`             | Built-in templates                     |
 
 The same chain applies to `manifest.json` and to partials, so a project can
-replace one file, one manifest, or an entire pack.
+replace one file, one manifest, or an entire pack. Within a root, versioned
+overlays under `<pack>/versions/<tag>/` are checked before the shared template;
+see [Version-specific templates](#version-specific-templates).
 
 Which directory is "the project" depends on the command:
 
@@ -277,13 +280,24 @@ agents. See [AI-friendly conventions](ai-conventions.md).
 The context passed to every template has three layers:
 
 - `project` — the full project configuration (`name`, `packageName`,
-  `entities`, `options`)
+  `entities`, `options`, `versions`)
 - project fields spread at the top level — `name`, `packageName`, `entities`,
-  and `options` are also reachable without the `project.` prefix
+  `options`, and `versions` are also reachable without the `project.` prefix
 - `entities` — normalized entity models (the same array as
   `project.entities`, enriched for templates)
 - `ApplicationName` — the project name in PascalCase (a legacy alias kept for
   the Spring Boot templates)
+
+Version data is exposed in two shapes:
+
+| Variable    | Shape                                                                                                                             | Use for                                                      |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------ |
+| `versions`  | `{ java: 21, springBoot: "4.1", angular: 22 }` (the selected lines/majors)                                                        | equality checks such as `(eq versions.angular 20)`           |
+| `toolchain` | Pinned resolved data: `java.version`, `springBoot.line`, `springBoot.version`, `angular.major`, `angular.version`, `angular.node` | emitted values such as versions, artifact names, Node ranges |
+
+Prefer `toolchain.*` for output and `versions.*` only when behavior changes.
+The `TemplateEngine` adds both objects when it is constructed with `versions`
+and the render context does not already provide them.
 
 Entity-scoped templates additionally receive `entity` for the current entity.
 
@@ -456,18 +470,18 @@ user-level pack, which wins over the built-in one.
 
 Manifest fields:
 
-| Field                 | Required | Meaning                                                                             |
-| --------------------- | -------- | ----------------------------------------------------------------------------------- |
-| `name`                | no       | Pack name, informational                                                            |
-| `description`         | no       | Human-readable summary                                                              |
-| `pathVariables`       | no       | Documentation for destination placeholders                                          |
-| `files`               | **yes**  | Ordered list of manifest entries; a manifest override without an array fails        |
-| `files[].template`    | yes      | Template path inside the pack, including `.hbs`                                     |
-| `files[].destination` | yes      | Output path relative to the generated project subset                                |
-| `files[].when`        | no       | Equality conditions checked against `project.options` (or top-level project fields) |
-| `files[].forEach`     | no       | Only `"entities"` today: render once per entity with `entity` in context            |
-| `files[].executable`  | no       | Mark the generated file executable (`0755`) on POSIX; used by the Maven wrapper     |
-| `files[].internal`    | no       | Skip the entry in the manifest pass; rendered by a dedicated planner (migrations)   |
+| Field                 | Required | Meaning                                                                                                                        |
+| --------------------- | -------- | ------------------------------------------------------------------------------------------------------------------------------ |
+| `name`                | no       | Pack name, informational                                                                                                       |
+| `description`         | no       | Human-readable summary                                                                                                         |
+| `pathVariables`       | no       | Documentation for destination placeholders                                                                                     |
+| `files`               | **yes**  | Ordered list of manifest entries; a manifest override without an array fails                                                   |
+| `files[].template`    | yes      | Template path inside the pack, including `.hbs`                                                                                |
+| `files[].destination` | yes      | Output path relative to the generated project subset                                                                           |
+| `files[].when`        | no       | Equality conditions checked against `project.options`, top-level project fields, or dotted paths such as `versions.springBoot` |
+| `files[].forEach`     | no       | Only `"entities"` today: render once per entity with `entity` in context                                                       |
+| `files[].executable`  | no       | Mark the generated file executable (`0755`) on POSIX; used by the Maven wrapper                                                |
+| `files[].internal`    | no       | Skip the entry in the manifest pass; rendered by a dedicated planner (migrations)                                              |
 
 Destination interpolation is intentionally limited to:
 
@@ -484,11 +498,12 @@ manifest.
 
 ### Partials
 
-Any pack root may contain a `partials/` directory. Every `.hbs` file below it is
-registered as a partial named by its relative path without the extension, so:
+Each template root may contain a `partials/` directory. Every `.hbs` file below
+it is registered as a partial named by its relative path without the extension,
+so:
 
 ```text
-.cleanstack/templates/spring-boot/partials/java/header.hbs
+.cleanstack/templates/partials/java/header.hbs
 ```
 
 is available as:
@@ -499,6 +514,160 @@ is available as:
 
 Partials follow the same priority chain: the first registration wins, so a
 project partial shadows the user and built-in partials of the same name.
+
+## Version-specific templates
+
+CleanStack supports a range of Java, Spring Boot, and Angular versions. **Most
+templates stay shared.** The strategy has one decision order:
+
+1. **Interpolate first.** If only a version number, artifact name, package
+   range, or compiler release differs, read it from `toolchain.*`. No
+   conditional and no duplicate file.
+2. **Conditional second.** Use `{{#if}}` when the difference is local (roughly
+   under 25% of the file), does not add or remove files, and reads clearly.
+   Prefer a partial over a deep conditional chain.
+3. **Versioned overlay third.** Use an overlay when imports, security
+   configuration, build plugins, or the structure genuinely differ, or when a
+   file exists only for some lines.
+4. **Versioned partial for repeated fragments.** If the same divergent block
+   appears in several templates, extract it and version the partial instead of
+   every caller.
+5. **Never fork a whole pack.** Copying `templates/spring-boot` per version is
+   out of bounds; only the files that differ get overlays.
+
+### Overlay layout
+
+A template name already contains its pack, so overlays live beside the pack:
+
+```text
+templates/spring-boot/
+  build/pom.xml.hbs                              ← shared
+  versions/
+    spring-boot-3.5/build/pom.xml.hbs            ← only 3.5 differs
+    java-25/java/domain/Entity.java.hbs          ← only Java 25 differs
+templates/angular/
+  src/app/...                                    ← shared
+  versions/
+    angular-20/src/app/pages/home/home.component.html.hbs
+templates/partials/
+  security/filter-chain.hbs                      ← shared partial
+  versions/
+    spring-boot-3.5/security/filter-chain.hbs    ← 3.5 partial
+```
+
+Version tags are produced by `versionVariants()` in `src/core/versions.ts`:
+
+- `spring-boot` pack: `spring-boot-<line>`, then `java-<major>`
+- `angular` pack: `angular-<major>`
+- `project` pack: no version dimension (shared templates and context only)
+
+Runtime tags come before language tags, so a Spring Boot-specific overlay wins
+over a Java-specific one when both define the same path.
+
+### Resolution order
+
+For a template with tags `['spring-boot-4.1', 'java-21']`, each root is searched
+in this order:
+
+```text
+1. <root>/spring-boot/versions/spring-boot-4.1/<path>
+2. <root>/spring-boot/versions/java-21/<path>
+3. <root>/spring-boot/<path>
+```
+
+Across roots, the normal override chain still wins:
+
+```text
+project (versioned → shared)  >  user (versioned → shared)  >  built-in (versioned → shared)
+```
+
+A project-level shared template therefore beats a user-level versioned template
+of the same name: the project override is the more explicit statement.
+
+Partials use the same rule inside each root:
+
+```text
+<root>/partials/versions/<variant>/<name>.hbs
+<root>/partials/<name>.hbs
+```
+
+The first registration wins, so a project shared partial shadows a user
+versioned partial. The `versions/` directory itself is reserved and is not
+treated as a partial namespace.
+
+### Engine API
+
+CLI commands pass the resolved project versions directly:
+
+```ts
+const engine = new TemplateEngine({
+  projectRoot,
+  versions: project.versions,
+});
+```
+
+`TemplateEngine` derives the per-pack overlay tags from `versions`, adds
+`versions` and `toolchain` to the render context when the caller did not supply
+them, and reports the matched tag from `resolve()`:
+
+```ts
+const resolved = await engine.resolve('spring-boot/build/pom.xml.hbs');
+// { filePath, location: 'project', rootDir, variant: 'spring-boot-3.5' }
+```
+
+Custom packs or direct engine use can pass explicit ordered tags instead:
+
+```ts
+new TemplateEngine({
+  projectRoot,
+  variants: versionVariants(project.versions, 'spring-boot'),
+});
+```
+
+`cleanstack templates list` shows the active overlay in the source column, for
+example `project (spring-boot-3.5)` or `built-in (angular-20)`.
+
+### Manifest conditions
+
+Use a dotted `when` condition when an entry should exist only for some versions.
+The lookup reads through `project.versions`; no second condition syntax is
+needed:
+
+```json
+{
+  "template": "java/infrastructure/config/OpenApiConfig.java.hbs",
+  "destination": "src/main/java/{{package}}/config/OpenApiConfig.java",
+  "when": { "versions.springBoot": ["3.5", "4.0"] }
+}
+```
+
+Prefer an overlay to a `when` condition when only the file's contents change.
+Use `when` when the file should not be generated at all.
+
+### Choosing the right mechanism
+
+| Difference                                         | Mechanism                                         |
+| -------------------------------------------------- | ------------------------------------------------- |
+| Version number, artifact id, Node range            | `{{toolchain.*}}` interpolation                   |
+| One starter or dependency name differs             | Short `{{#if}}` in the shared template            |
+| Angular control flow syntax differs by major       | Versioned page/fragment partial (`angular-20/…`)  |
+| Spring Security filter-chain style differs         | Versioned security partial (`spring-boot-3.5/…`)  |
+| Java language feature or whole class shape differs | `java-17/…` overlay or a small conditional        |
+| File exists only for some versions                 | Manifest `when: { "versions.springBoot": [...] }` |
+| Same divergent block repeated across templates     | One versioned partial, shared callers             |
+
+### Adding a new version
+
+1. Add the release to `COMPATIBILITY_MATRIX` and the relevant version list in
+   `src/core/versions.ts`; update `latest` / `lts` profiles if it becomes a
+   keyword target.
+2. Update `versionVariants()` only if the pack-to-tag mapping changes.
+3. Add overlay files or partials only where output genuinely differs; an empty
+   overlay directory is not meaningful.
+4. Add engine resolution tests (versioned → shared, project → user → built-in,
+   versioned partials) and generate the default, oldest, and one mixed
+   combination.
+5. Update this document and any version tables when the support window changes.
 
 ### Worked example: override one entity template
 

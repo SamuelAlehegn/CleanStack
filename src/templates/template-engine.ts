@@ -3,8 +3,19 @@ import { readdir, readFile, stat } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { ensureWithinRoot, isMissingPath, resolveWithinRoot } from '../utils/path-safety.js';
+import {
+  ensureWithinRoot,
+  isMissingPath,
+  pathSegmentProblem,
+  resolveWithinRoot,
+} from '../utils/path-safety.js';
 import { CleanStackError } from '../utils/errors.js';
+import {
+  buildToolchainContext,
+  versionVariants,
+  type TemplatePack,
+  type VersionConfig,
+} from '../core/versions.js';
 import {
   lineEndingForFile,
   normalizeLineEndings,
@@ -21,6 +32,17 @@ export interface TemplateEngineOptions {
   builtInTemplatesDir?: string;
   /** File extension used when a template name has no extension. Defaults to .hbs. */
   extension?: string;
+  /**
+   * Resolved toolchain selection. Drives version-overlay lookup and, unless the
+   * render context already provides them, adds `versions` and `toolchain`.
+   */
+  versions?: VersionConfig;
+  /**
+   * Explicit ordered overlay tags such as ['spring-boot-4.1', 'java-21'].
+   * Overrides the tags derived from `versions`; intended for custom packs and
+   * direct engine use. Most callers pass `versions` instead.
+   */
+  variants?: readonly string[];
 }
 
 export class TemplateNotFoundError extends CleanStackError {
@@ -48,6 +70,8 @@ export class TemplateNotFoundError extends CleanStackError {
 interface ResolvedTemplate {
   filePath: string;
   root: string;
+  /** Version overlay tag that matched, or undefined for a shared template. */
+  variant?: string;
 }
 
 type HandlebarsEnvironment = ReturnType<typeof Handlebars.create>;
@@ -68,6 +92,8 @@ export interface ResolvedTemplateLocation {
   location: TemplateOverrideLocation;
   /** The override root directory that supplied the template. */
   rootDir: string;
+  /** Version overlay tag that supplied the template, when one matched. */
+  variant?: string;
 }
 
 const DEFAULT_EXTENSION = '.hbs';
@@ -81,6 +107,8 @@ export const BUILT_IN_TEMPLATE_ROOT = path.resolve(
 export class TemplateEngine {
   private readonly roots: string[];
   private readonly extension: string;
+  private readonly versions: VersionConfig | undefined;
+  private readonly variants: string[];
   /**
    * One Handlebars environment per engine, so helpers and partials are
    * registered once instead of on every render.
@@ -104,6 +132,8 @@ export class TemplateEngine {
       builtInTemplatesDir,
     ];
     this.extension = normalizeExtension(options.extension ?? DEFAULT_EXTENSION);
+    this.versions = options.versions;
+    this.variants = normalizeVariants(options.variants);
   }
 
   /**
@@ -116,7 +146,7 @@ export class TemplateEngine {
     try {
       // Generated source code must not be HTML-escaped.
       const compiled = await this.getCompiledTemplate(resolved.filePath);
-      const rendered = stripBom(compiled(context));
+      const rendered = stripBom(compiled(this.withVersionContext(context)));
       return normalizeLineEndings(
         rendered,
         lineEndingForTemplate(resolved.filePath, this.extension),
@@ -157,25 +187,62 @@ export class TemplateEngine {
       filePath: resolved.filePath,
       location,
       rootDir: resolved.root,
+      ...(resolved.variant === undefined ? {} : { variant: resolved.variant }),
     };
   }
 
   private async resolveTemplate(templateName: string): Promise<ResolvedTemplate> {
     const relativeName = normalizeTemplateName(templateName, this.extension);
+    const variants = this.variantsFor(relativeName);
     const searchedPaths: string[] = [];
 
     for (const root of this.roots) {
-      // Symlinks are followed for reads, but must stay inside the template root.
+      // Within one root the versioned file wins over the shared file. Across
+      // roots the existing project > user > built-in precedence is preserved.
+      for (const candidate of versionedTemplatePaths(relativeName, variants)) {
+        // Symlinks are followed for reads, but must stay inside the template root.
+        const filePath = await resolveWithinRoot(root, candidate.relativePath);
+        searchedPaths.push(filePath);
+        if (await isFile(filePath)) {
+          return { filePath, root, variant: candidate.variant };
+        }
+      }
+
       const filePath = await resolveWithinRoot(root, relativeName);
       searchedPaths.push(filePath);
-      try {
-        if ((await stat(filePath)).isFile()) return { filePath, root };
-      } catch (error) {
-        if (!isMissingPath(error)) throw error;
-      }
+      if (await isFile(filePath)) return { filePath, root };
     }
 
     throw new TemplateNotFoundError(templateName, searchedPaths);
+  }
+
+  /**
+   * Resolves overlays per pack when `versions` is supplied: Spring Boot
+   * templates only see `spring-boot-*` / `java-*` overlays, Angular templates
+   * only see `angular-*`. Explicit `variants` are used verbatim.
+   */
+  private variantsFor(relativeName: string): readonly string[] {
+    if (this.variants.length > 0) return this.variants;
+    if (this.versions === undefined) return [];
+
+    const pack = relativeName.split(path.sep)[0];
+    if (pack !== undefined && isTemplatePack(pack)) {
+      return versionVariants(this.versions, pack);
+    }
+    return allVersionVariants(this.versions);
+  }
+
+  /** Adds resolved version data to direct renders that do not supply it. */
+  private withVersionContext(context: Record<string, unknown>): Record<string, unknown> {
+    if (this.versions === undefined) return context;
+    if (context.versions !== undefined && context.toolchain !== undefined) return context;
+
+    const versions = (context.versions as VersionConfig | undefined) ?? this.versions;
+    return {
+      ...context,
+      versions,
+      toolchain: context.toolchain ?? buildToolchainContext(versions),
+    };
   }
 
   /**
@@ -229,28 +296,47 @@ export class TemplateEngine {
 
   private async registerPartials(handlebars: HandlebarsEnvironment): Promise<void> {
     const registered = new Set<string>();
+    const variants = this.partialVariants();
 
     // First registration wins, so the roots' configured priority is preserved.
     for (const root of this.roots) {
       const partialRoot = path.join(root, 'partials');
       await ensureWithinRoot(root, partialRoot, path.join('partials'));
-      const partialFiles = await listFiles(partialRoot, this.extension);
-      for (const filePath of partialFiles) {
-        const relative = path.relative(partialRoot, filePath);
-        const partialName = relative.slice(0, -this.extension.length).split(path.sep).join('/');
-        if (registered.has(partialName)) continue;
+      const versionsRoot = path.join(partialRoot, 'versions');
 
-        try {
-          handlebars.registerPartial(partialName, stripBom(await readFile(filePath, 'utf8')));
-          registered.add(partialName);
-        } catch (error) {
-          const detail = error instanceof Error ? error.message : String(error);
-          throw new Error(`Unable to load partial "${partialName}" (${filePath}): ${detail}`, {
-            cause: error,
-          });
-        }
+      // Within a root, versioned partials register before shared partials.
+      // Across roots, project shared still beats user versioned because roots
+      // are traversed in precedence order.
+      for (const variant of variants) {
+        const variantRoot = path.join(versionsRoot, variant);
+        const requested = path.join('partials', 'versions', variant);
+        await ensureWithinRoot(root, variantRoot, requested);
+        await registerPartialDirectory(
+          handlebars,
+          variantRoot,
+          variantRoot,
+          this.extension,
+          registered,
+        );
       }
+
+      // The reserved "versions" directory is not a partial namespace itself.
+      await registerPartialDirectory(
+        handlebars,
+        partialRoot,
+        partialRoot,
+        this.extension,
+        registered,
+        new Set([versionsRoot]),
+      );
     }
+  }
+
+  /** Overlay tags used to look up partials. Partials are pack-independent. */
+  private partialVariants(): readonly string[] {
+    if (this.variants.length > 0) return this.variants;
+    if (this.versions === undefined) return [];
+    return allVersionVariants(this.versions);
   }
 }
 
@@ -354,6 +440,106 @@ function toWords(value: string): string[] {
     .filter(Boolean);
 }
 
+interface VersionedTemplatePath {
+  variant: string;
+  relativePath: string;
+}
+
+/**
+ * Builds the overlay candidates for one template name. Names are pack-relative
+ * (`spring-boot/build/pom.xml.hbs`), so the overlay lives next to the pack:
+ * `<pack>/versions/<variant>/<path>`. Extensionless names keep the same rule.
+ */
+function versionedTemplatePaths(
+  relativeName: string,
+  variants: readonly string[],
+): VersionedTemplatePath[] {
+  if (variants.length === 0) return [];
+
+  const segments = relativeName.split(path.sep);
+  const pack = segments.length > 1 ? segments[0]! : undefined;
+  const rest = pack === undefined ? relativeName : segments.slice(1).join(path.sep);
+
+  return variants.map((variant) => ({
+    variant,
+    relativePath:
+      pack === undefined
+        ? path.join('versions', variant, rest)
+        : path.join(pack, 'versions', variant, rest),
+  }));
+}
+
+/**
+ * Validates the explicit overlay tags. Tags become path segments, so they must
+ * be portable single segments; duplicates keep their first position.
+ */
+function normalizeVariants(variants: readonly string[] | undefined): string[] {
+  const normalized: string[] = [];
+  const seen = new Set<string>();
+
+  for (const variant of variants ?? []) {
+    const value = variant.trim();
+    const problem = pathSegmentProblem(value);
+    if (problem) {
+      throw new TypeError(`Invalid template variant "${variant}": ${problem}.`);
+    }
+    if (seen.has(value)) continue;
+    seen.add(value);
+    normalized.push(value);
+  }
+
+  return normalized;
+}
+
+function isTemplatePack(value: string): value is TemplatePack {
+  return value === 'spring-boot' || value === 'angular' || value === 'project';
+}
+
+/** All overlay tags a project can activate, in runtime-before-language order. */
+function allVersionVariants(versions: VersionConfig): string[] {
+  return [
+    ...new Set([
+      ...versionVariants(versions, 'spring-boot'),
+      ...versionVariants(versions, 'angular'),
+    ]),
+  ];
+}
+
+async function isFile(filePath: string): Promise<boolean> {
+  try {
+    return (await stat(filePath)).isFile();
+  } catch (error) {
+    if (!isMissingPath(error)) throw error;
+    return false;
+  }
+}
+
+async function registerPartialDirectory(
+  handlebars: HandlebarsEnvironment,
+  directory: string,
+  baseDirectory: string,
+  extension: string,
+  registered: Set<string>,
+  excludedDirectories?: ReadonlySet<string>,
+): Promise<void> {
+  const partialFiles = await listFiles(directory, extension, excludedDirectories);
+  for (const filePath of partialFiles) {
+    const relative = path.relative(baseDirectory, filePath);
+    const partialName = relative.slice(0, -extension.length).split(path.sep).join('/');
+    if (registered.has(partialName)) continue;
+
+    try {
+      handlebars.registerPartial(partialName, stripBom(await readFile(filePath, 'utf8')));
+      registered.add(partialName);
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : String(error);
+      throw new Error(`Unable to load partial "${partialName}" (${filePath}): ${detail}`, {
+        cause: error,
+      });
+    }
+  }
+}
+
 function normalizeTemplateName(name: string, extension: string): string {
   if (!name.trim()) throw new TypeError('Template name must not be empty.');
   const normalized = name.replace(/\\/g, '/');
@@ -388,7 +574,11 @@ export function getUserHome(): string {
   return homedir() || process.env.HOME || process.env.USERPROFILE || process.cwd();
 }
 
-async function listFiles(directory: string, extension: string): Promise<string[]> {
+async function listFiles(
+  directory: string,
+  extension: string,
+  excludedDirectories: ReadonlySet<string> = new Set(),
+): Promise<string[]> {
   let entries;
   try {
     entries = await readdir(directory, { withFileTypes: true });
@@ -400,7 +590,10 @@ async function listFiles(directory: string, extension: string): Promise<string[]
   const files = await Promise.all(
     entries.map(async (entry) => {
       const entryPath = path.join(directory, entry.name);
-      if (entry.isDirectory()) return listFiles(entryPath, extension);
+      if (excludedDirectories.has(entryPath)) return [];
+      if (entry.isDirectory()) {
+        return listFiles(entryPath, extension, excludedDirectories);
+      }
       return entry.isFile() && entry.name.endsWith(extension) ? [entryPath] : [];
     }),
   );

@@ -171,7 +171,10 @@ export async function generateEntityInProject(
       outputDir: '.',
     },
   };
-  const engine = new TemplateEngine({ projectRoot: project.workspaceRoot });
+  const engine = new TemplateEngine({
+    projectRoot: project.workspaceRoot,
+    versions: projectConfig.versions,
+  });
 
   const backendFileSystem = project.backend
     ? new FileSystemService({

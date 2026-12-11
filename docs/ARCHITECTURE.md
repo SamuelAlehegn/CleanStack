@@ -298,7 +298,8 @@ manifest maps templates to destinations and declares conditions:
 }
 ```
 
-- `when` is an equality check against `options` or a top-level project field.
+- `when` is an equality check against `options`, a top-level project field, or
+  a dotted path such as `versions.springBoot`.
 - `forEach: "entities"` renders the entry once per entity with `entity` added to
   the context.
 - `executable: true` marks a generated file for mode `0755` on POSIX (used by
@@ -311,14 +312,26 @@ manifest maps templates to destinations and declares conditions:
 (project, user, built-in), reads it, and renders with Handlebars `strict: true`
 and `noEscape: true`. Strict mode turns missing variables into errors; values
 are emitted verbatim, so template authors own HTML/JS escaping decisions.
-Partials are registered from each pack's `partials/` directory, with the first
+Partials are registered from each root's `partials/` directory, with the first
 registration winning along the same chain. Manifest overrides replace the
 pack's file list entirely.
 
+Templates stay shared across supported toolchains. When the engine is
+constructed with resolved `versions`, it derives ordered overlay tags
+(`spring-boot-4.1`, then `java-21`, or `angular-22`) and checks
+`<pack>/versions/<tag>/<path>` before `<pack>/<path>` within each root. Versioned
+partials live under `partials/versions/<tag>/`. Project shared always beats user
+versioned, and runtime tags beat language tags. See
+[Version-specific templates](TEMPLATES.md#version-specific-templates) for the
+layout, decision rule, and examples.
+
 `templateContext` supplies `project`, top-level project fields, `entities`,
-`ApplicationName`, and, for entity-scoped renders, `entity`. Helpers include
-casing (`camelCase`, `pascalCase`, `kebabCase`, `snakeCase`, `capitalize`,
-`lowercase`, `uppercase`, `pluralize`), `packagePath`, `eq`, and `json`.
+`versions`, `toolchain`, `ApplicationName`, and, for entity-scoped renders,
+`entity`. `versions` carries the selected lines/majors for equality checks;
+`toolchain` carries pinned values (Spring Boot patch, Angular minor and Node
+range) for emission. Helpers include casing (`camelCase`, `pascalCase`,
+`kebabCase`, `snakeCase`, `capitalize`, `lowercase`, `uppercase`, `pluralize`),
+`packagePath`, `eq`, and `json`.
 
 ## Safe writes and protected regions
 
