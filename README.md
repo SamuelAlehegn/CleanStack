@@ -1,10 +1,11 @@
 # CleanStack Generator
 
 CleanStack is a local project generator for **Spring Boot + Angular**
-applications. It creates a Spring Boot 4.1 / Java 21 backend and an Angular 22
-frontend from one configuration, then keeps them maintainable with entity
-descriptors, safe regeneration, template overrides, and OpenAPI client
-generation.
+applications. By default it creates a Spring Boot 4.1 / Java 21 backend and an
+Angular 22 frontend from one configuration, then keeps them maintainable with
+entity descriptors, safe regeneration, template overrides, and OpenAPI client
+generation. Use `--java`, `--spring-boot`, and `--angular` to select the other
+supported lines.
 
 The generated code is intentionally plain: constructor injection, explicit
 layers, manual DTO mapping, Flyway or Liquibase migrations, standalone Angular
@@ -125,8 +126,8 @@ only the backend.
 
 ### Backend
 
-- Java 21 and Spring Boot 4.1.2 with Spring Web MVC, Spring Data JPA, and
-  Bean Validation
+- Java 17, 21, or 25 with Spring Boot 3.5, 4.0, or 4.1 (default: Java 21 +
+  Boot 4.1.2), using Spring Web MVC, Spring Data JPA, and Bean Validation
 - PostgreSQL, MySQL, or H2 configuration with Flyway or Liquibase migrations
 - Layered packages: `controller`, `service`, `domain`, `repository`,
   `web/dto`, `web/mapper`, `config`, and `security`
@@ -134,12 +135,13 @@ only the backend.
 - JWT resource-server security, cookie-based sessions, OIDC
   (Keycloak/Auth0), or no authentication
 - springdoc OpenAPI/Swagger UI and Actuator health endpoints
-- Virtual threads enabled by default
+- Virtual threads enabled for Java 21+ targets
 - Optional Dockerfile and Docker Compose environment
 
 ### Frontend
 
-- Angular 22 standalone components, signals, and zoneless change detection
+- Angular 20, 21, or 22 (default: 22) standalone components, signals, and
+  zoneless change detection
 - Page-first structure with lazy-loaded routes and a responsive application shell
 - Entity list, detail, and create/edit pages backed by typed HTTP services
 - Development proxy from `/api` to `http://localhost:8080`

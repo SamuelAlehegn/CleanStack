@@ -328,8 +328,9 @@ layout, decision rule, and examples.
 `templateContext` supplies `project`, top-level project fields, `entities`,
 `versions`, `toolchain`, `ApplicationName`, and, for entity-scoped renders,
 `entity`. `versions` carries the selected lines/majors for equality checks;
-`toolchain` carries pinned values (Spring Boot patch, Angular minor and Node
-range) for emission. Helpers include casing (`camelCase`, `pascalCase`,
+`toolchain` carries pinned values (Spring Boot patch and springdoc version,
+Angular minor, Node range, TypeScript range, and test-runner/zoneless mode) for
+emission. Helpers include casing (`camelCase`, `pascalCase`,
 `kebabCase`, `snakeCase`, `capitalize`, `lowercase`, `uppercase`, `pluralize`),
 `packagePath`, `eq`, and `json`.
 
@@ -472,8 +473,11 @@ and HTTP interceptor.
 
 ### Operations
 
-- Virtual threads are enabled.
-- Actuator exposes `health` and `info`; health probes are enabled.
+- Virtual threads are enabled for Java 21 and later targets; the Spring Boot
+  3.5 + Java 17 path omits them.
+- Actuator exposes `health` and `info`; Spring Boot 3.5 enables the liveness
+  and readiness probe groups explicitly, while Boot 4.x enables them by
+  default.
 - Graceful shutdown has a 20-second timeout.
 - springdoc serves `/v3/api-docs`, `/v3/api-docs.yaml`, and `/swagger-ui.html`.
 - The server port is `${SERVER_PORT:8080}`.
@@ -497,7 +501,8 @@ src/app/
   core/, directives/, guards/, interceptors/, shared/  Placeholders
 ```
 
-- Angular 22 standalone components, signals, and zoneless change detection.
+- Angular 20-22 standalone components, signals, and zoneless change detection;
+  Angular 20 registers the zoneless provider explicitly.
 - Lazy `loadComponent` routes under the layout shell.
 - `provideHttpClient(withFetch())` and router scrolling restoration.
 - The dev server proxies `/api/**` to `http://localhost:8080`.

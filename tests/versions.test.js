@@ -123,13 +123,46 @@ test('builds version overlay tags in runtime-before-language order', () => {
 test('builds a toolchain context with pinned versions', () => {
   assert.deepEqual(buildToolchainContext(resolveVersions()), {
     java: { version: 21 },
-    springBoot: { line: '4.1', version: '4.1.2' },
+    springBoot: { line: '4.1', version: '4.1.2', springdocVersion: '3.2.0' },
     angular: {
       major: 22,
       version: '^22.2.0',
       node: '^22.22.3 || ^24.15.0 || ^26.0.0',
+      typescript: '~6.0.2',
+      testRunner: 'vitest',
+      zoneless: 'default',
+      testTooling: { vitest: '^5.0.0', jsdom: '^30.0.0' },
     },
   });
+});
+
+test('keeps version-specific toolchain details on each matrix row', () => {
+  assert.deepEqual(
+    COMPATIBILITY_MATRIX.springBoot.map((release) => [
+      release.line,
+      release.version,
+      release.springdocVersion,
+    ]),
+    [
+      ['3.5', '3.5.6', '2.8.13'],
+      ['4.0', '4.0.6', '3.0.3'],
+      ['4.1', '4.1.2', '3.2.0'],
+    ],
+  );
+  assert.deepEqual(
+    COMPATIBILITY_MATRIX.angular.map((release) => [
+      release.major,
+      release.typescript,
+      release.testRunner,
+      release.zoneless,
+      release.testTooling,
+    ]),
+    [
+      [20, '~5.9.2', 'karma', 'provider', {}],
+      [21, '~5.9.2', 'vitest', 'default', { vitest: '^4.0.8', jsdom: '^28.0.0' }],
+      [22, '~6.0.2', 'vitest', 'default', { vitest: '^5.0.0', jsdom: '^30.0.0' }],
+    ],
+  );
 });
 
 test('formats a toolchain for messages', () => {

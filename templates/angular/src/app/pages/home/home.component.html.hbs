@@ -85,10 +85,14 @@
   </article>
 </section>
 
-<section class="bottom-note">
-  <span class="note-icon" aria-hidden="true">⌘</span>
-  <p><strong>Designed to stay out of your way.</strong> Add features as your product takes shape. Keep shared services in <code>core</code> and build each route inside <code>features</code>.</p>
-</section>
+@defer (on viewport) {
+  <section class="bottom-note">
+    <span class="note-icon" aria-hidden="true">⌘</span>
+    <p><strong>Designed to stay out of your way.</strong> Add features as your product takes shape. Keep shared services in <code>core</code> and build each route inside <code>features</code>.</p>
+  </section>
+} @placeholder (minimum 200ms) {
+  <div class="bottom-note-placeholder" aria-hidden="true"></div>
+}
 
 <!-- <cleanstack:user-code id="component.home.custom"> -->
 <!-- </cleanstack:user-code> -->

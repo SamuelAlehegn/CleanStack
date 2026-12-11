@@ -24,6 +24,20 @@ npm run build
 
 The production build is written to `dist/{{kebabCase project.name}}/browser`.
 
+## Test
+
+```bash
+npm test
+```
+
+{{#if (eq toolchain.angular.testRunner "karma")}}
+The workspace uses Karma and Jasmine. `ng test` runs in watch mode; pass
+`--watch=false --browsers=ChromeHeadless` in CI.
+{{else}}
+The workspace uses Vitest through `@angular/build:unit-test`. `ng test` runs in
+watch mode; pass `--watch=false` in CI.
+{{/if}}
+
 ## Structure
 
 ```text
@@ -43,7 +57,8 @@ src/app/
   app.routes.ts        Lazy-loaded routes
 ```
 
-Angular components are standalone. The app uses Angular signals and built-in `@if` / `@for` template control flow.
+Angular components are standalone. The app uses Angular signals, built-in
+`@if` / `@for` template control flow, and deferred views with `@defer`.
 
 ## API client
 

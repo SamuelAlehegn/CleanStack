@@ -62,7 +62,8 @@ async function renderProject(options) {
   const engine = new TemplateEngine({
     projectRoot: path.join(repositoryRoot, 'tests', '.render'),
     userTemplatesDir: path.join(repositoryRoot, 'tests', '.render', 'user'),
-    builtInTemplatesDir: templateRoot,
+    builtInTemplatesDir: path.join(repositoryRoot, 'templates'),
+    versions: context.versions,
   });
 
   const files = new Map();
@@ -76,7 +77,7 @@ async function renderProject(options) {
         /{{entity\.([A-Za-z][A-Za-z0-9]*)}}/g,
         (_match, key) => String(entity?.[key] ?? ''),
       );
-      files.set(destination, await engine.render(entry.template, entryContext));
+      files.set(destination, await engine.render(`spring-boot/${entry.template}`, entryContext));
     }
   }
   return files;
@@ -87,9 +88,14 @@ async function renderEntityMigration(options, entityConfig, template, extra = {}
   const engine = new TemplateEngine({
     projectRoot: path.join(repositoryRoot, 'tests', '.render'),
     userTemplatesDir: path.join(repositoryRoot, 'tests', '.render', 'user'),
-    builtInTemplatesDir: templateRoot,
+    builtInTemplatesDir: path.join(repositoryRoot, 'templates'),
+    versions: context.versions,
   });
-  return engine.render(template, { ...context, entity: context.entities[0], ...extra });
+  return engine.render(`spring-boot/${template}`, {
+    ...context,
+    entity: context.entities[0],
+    ...extra,
+  });
 }
 
 test('renders a complete Maven, PostgreSQL, Docker project', async () => {
@@ -235,6 +241,66 @@ test('publishes the OpenAPI contract with springdoc', async () => {
   assert.match(gradle.get('build.gradle.kts'), /springdoc-openapi-starter-webmvc-ui:3\.2\.0/);
 });
 
+test('renders Spring Boot 3.5 build and runtime differences', async () => {
+  const files = await renderProject({
+    database: 'h2',
+    buildTool: 'maven',
+    migrationTool: 'liquibase',
+    versions: { java: 17, springBoot: '3.5', angular: 20 },
+  });
+  const pom = files.get('pom.xml');
+
+  assert.match(pom, /<version>3\.5\.6<\/version>/);
+  assert.match(pom, /<java\.version>17<\/java\.version>/);
+  assert.match(pom, /<artifactId>spring-boot-starter-web<\/artifactId>/);
+  assert.doesNotMatch(pom, /spring-boot-starter-webmvc/);
+  assert.match(pom, /<artifactId>liquibase-core<\/artifactId>/);
+  assert.doesNotMatch(pom, /spring-boot-starter-liquibase/);
+  assert.match(pom, /<springdoc\.version>2\.8\.13<\/springdoc\.version>/);
+  assert.doesNotMatch(pom, /spring-boot-h2console/);
+  assert.match(files.get('src/main/resources/application.yml'), /health:[\s\S]*probes:/);
+  assert.doesNotMatch(files.get('src/main/resources/application.yml'), /threads:/);
+
+  const gradle = await renderProject({
+    database: 'h2',
+    buildTool: 'gradle',
+    versions: { java: 17, springBoot: '3.5', angular: 20 },
+  });
+  assert.match(gradle.get('build.gradle.kts'), /spring-boot-starter-web"\)/);
+  assert.doesNotMatch(gradle.get('build.gradle.kts'), /spring-boot-starter-webmvc/);
+  assert.match(gradle.get('build.gradle.kts'), /org\.flywaydb:flyway-core/);
+  assert.doesNotMatch(gradle.get('build.gradle.kts'), /spring-boot-starter-flyway/);
+  assert.match(gradle.get('build.gradle.kts'), /springdoc-openapi-starter-webmvc-ui:2\.8\.13/);
+  assert.doesNotMatch(gradle.get('build.gradle.kts'), /spring-boot-h2console/);
+});
+
+test('renders Spring Boot 4 build and runtime differences', async () => {
+  for (const [springBoot, springdocVersion] of [
+    ['4.0', '3.0.3'],
+    ['4.1', '3.2.0'],
+  ]) {
+    const files = await renderProject({
+      database: 'h2',
+      buildTool: 'maven',
+      migrationTool: 'liquibase',
+      versions: { java: 21, springBoot, angular: 22 },
+    });
+    const pom = files.get('pom.xml');
+
+    assert.match(pom, /<artifactId>spring-boot-starter-webmvc<\/artifactId>/);
+    assert.doesNotMatch(pom, /<artifactId>spring-boot-starter-web<\/artifactId>/);
+    assert.match(pom, /<artifactId>spring-boot-starter-liquibase<\/artifactId>/);
+    assert.doesNotMatch(pom, /<artifactId>liquibase-core<\/artifactId>/);
+    assert.match(
+      pom,
+      new RegExp(`<springdoc\\.version>${springdocVersion.replaceAll('.', '\\.')}<`),
+    );
+    assert.match(pom, /<artifactId>spring-boot-h2console<\/artifactId>/);
+    assert.match(files.get('src/main/resources/application.yml'), /threads:[\s\S]*virtual:/);
+    assert.doesNotMatch(files.get('src/main/resources/application.yml'), /probes:/);
+  }
+});
+
 test('renders entity artifacts and a Flyway migration for configured entities', async () => {
   const product = {
     name: 'Product',
@@ -364,8 +430,9 @@ test('renders Liquibase changelogs and dependencies when selected', async () => 
     /liquibase:[\s\S]*db\.changelog-master\.xml/,
   );
   assert.doesNotMatch(files.get('src/main/resources/application.yml'), /flyway:/);
-  assert.match(files.get('pom.xml'), /org\.liquibase[\s\S]*liquibase-core/);
+  assert.match(files.get('pom.xml'), /spring-boot-starter-liquibase/);
   assert.doesNotMatch(files.get('pom.xml'), /spring-boot-starter-flyway/);
+  assert.doesNotMatch(files.get('pom.xml'), /org\.liquibase[\s\S]*liquibase-core/);
 
   const migration = await renderEntityMigration(
     options,
@@ -449,6 +516,9 @@ test('every built-in template is referenced by the manifest', async () => {
     for (const entry of entries) {
       const entryPath = path.join(directory, entry.name);
       if (entry.isDirectory()) {
+        // Version overlays replace a shared template, so they are resolved by
+        // the engine rather than listed as separate manifest entries.
+        if (entry.name === 'versions' && directory === templateRoot) continue;
         await collect(entryPath);
       } else if (entry.name.endsWith('.hbs')) {
         assert.ok(
