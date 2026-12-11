@@ -938,7 +938,10 @@ async function renderEntityPreview(
     entity: entityContext,
     ...templateAliases(projectConfig),
   } as unknown as Record<string, unknown>;
-  const engine = new TemplateEngine({ projectRoot: project.workspaceRoot });
+  const engine = new TemplateEngine({
+    projectRoot: project.workspaceRoot,
+    versions: projectConfig.versions,
+  });
   const previews: EntityPreviewFile[] = [];
 
   if (project.backend !== undefined) {

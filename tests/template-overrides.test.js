@@ -92,6 +92,55 @@ test('cleanstack new applies a project-level single-file override', async () => 
   }
 });
 
+test('cleanstack new applies versioned overlays and versioned partials for the selected toolchain', async () => {
+  const { root, workspace } = await createWorkspace();
+  try {
+    await writeFile(
+      path.join(workspace, 'cleanstack.config.json'),
+      JSON.stringify({
+        name: demoProject.name,
+        packageName: demoProject.packageName,
+        versions: { java: 17, springBoot: '3.5', angular: 20 },
+        entities: [],
+        options: {
+          ...demoProject.options,
+          frontend: true,
+        },
+      }),
+    );
+    await writeTemplate(
+      workspace,
+      '.cleanstack/templates/spring-boot/versions/spring-boot-3.5/root/README.md.hbs',
+      '# versioned backend README\n\n{{> versioned-stack}}\n',
+    );
+    await writeTemplate(
+      workspace,
+      '.cleanstack/templates/partials/versions/spring-boot-3.5/versioned-stack.hbs',
+      'Java {{toolchain.java.version}} on Spring Boot {{toolchain.springBoot.line}}\n',
+    );
+    await writeTemplate(
+      workspace,
+      '.cleanstack/templates/angular/versions/angular-20/root/README.md.hbs',
+      '# versioned Angular README\n',
+    );
+
+    await runNewCommand(['demo', '--yes', '--no-entities'], { cwd: workspace, logger });
+    const projectRoot = path.join(workspace, 'demo');
+
+    const backendReadme = await readFile(
+      path.join(projectRoot, 'demo-backend', 'README.md'),
+      'utf8',
+    );
+    assert.match(backendReadme, /# versioned backend README/);
+    assert.match(backendReadme, /Java 17 on Spring Boot 3\.5/);
+
+    const frontendReadme = await readFile(path.join(projectRoot, 'demo-ui', 'README.md'), 'utf8');
+    assert.match(frontendReadme, /# versioned Angular README/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test('cleanstack entity applies a user-level single-file override', async () => {
   const { root, workspace } = await createWorkspace();
   const previousHome = process.env.HOME;

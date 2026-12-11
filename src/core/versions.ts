@@ -318,6 +318,7 @@ export function formatVersions(versions: VersionConfig): string {
 /**
  * Ordered overlay tags for the template engine. Runtime lines come before
  * language lines so a Spring Boot-specific file wins over a Java-specific one.
+ * `new TemplateEngine({ versions })` applies these per pack automatically.
  */
 export function versionVariants(versions: VersionConfig, pack: TemplatePack): string[] {
   if (pack === 'spring-boot') {

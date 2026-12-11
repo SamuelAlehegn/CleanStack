@@ -118,7 +118,10 @@ export async function runRegenerateCommand(
     );
   }
 
-  const engine = new TemplateEngine({ projectRoot: project.workspaceRoot });
+  const engine = new TemplateEngine({
+    projectRoot: project.workspaceRoot,
+    versions: config.versions,
+  });
   const filesystemLogger: FileSystemLogger = {
     log: (action) =>
       options.logger.debug(`[filesystem] ${action.operation} ${action.path}: ${action.status}`),
