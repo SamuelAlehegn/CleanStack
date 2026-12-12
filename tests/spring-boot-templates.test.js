@@ -301,6 +301,114 @@ test('renders Spring Boot 4 build and runtime differences', async () => {
   }
 });
 
+test('renders Java 17, 21, and 25 language levels and compiler settings', async () => {
+  const cases = [
+    {
+      versions: { java: 17, springBoot: '3.5', angular: 20 },
+      compilerPlugin: '3.13.0',
+      greeting: /public record Greeting\(String message\)/,
+      service: /var recipient = name == null/,
+      moduleImport: false,
+      virtualThreads: false,
+    },
+    {
+      versions: { java: 21, springBoot: '4.1', angular: 22 },
+      compilerPlugin: '3.13.0',
+      greeting: /public sealed interface Greeting/,
+      service: /return Greeting\.of\(name, LocalTime\.now\(clock\)\);/,
+      moduleImport: false,
+      virtualThreads: true,
+    },
+    {
+      versions: { java: 25, springBoot: '4.1', angular: 22 },
+      compilerPlugin: '3.14.1',
+      greeting: /public sealed interface Greeting/,
+      service: /return Greeting\.of\(name, LocalTime\.now\(clock\)\);/,
+      moduleImport: true,
+      virtualThreads: true,
+    },
+  ];
+
+  for (const item of cases) {
+    const { java } = item.versions;
+    const maven = await renderProject({
+      database: 'h2',
+      buildTool: 'maven',
+      versions: item.versions,
+    });
+    const pom = maven.get('pom.xml');
+    assert.match(pom, new RegExp(`<java\\.version>${java}</java\\.version>`));
+    assert.match(
+      pom,
+      new RegExp(`<maven\\.compiler\\.release>${java}</maven\\.compiler\\.release>`),
+    );
+    assert.match(
+      pom,
+      new RegExp(
+        `<artifactId>maven-compiler-plugin</artifactId>\\s*<version>${item.compilerPlugin.replaceAll('.', '\\.')}</version>`,
+      ),
+    );
+    assert.match(pom, /<release>\$\{maven\.compiler\.release\}<\/release>/);
+    assert.match(pom, /<parameters>true<\/parameters>/);
+
+    const gradle = await renderProject({
+      database: 'h2',
+      buildTool: 'gradle',
+      versions: item.versions,
+    });
+    const buildFile = gradle.get('build.gradle.kts');
+    assert.match(buildFile, new RegExp(`JavaLanguageVersion\\.of\\(${java}\\)`));
+    assert.match(buildFile, new RegExp(`options\\.release\\.set\\(${java}\\)`));
+    assert.match(buildFile, /options\.compilerArgs\.add\("-parameters"\)/);
+
+    const applicationYml = maven.get('src/main/resources/application.yml');
+    if (item.virtualThreads) {
+      assert.match(applicationYml, /threads:\s*\n\s*virtual:\s*\n\s*enabled: true/);
+    } else {
+      assert.doesNotMatch(applicationYml, /threads:\s*\n\s*virtual:/);
+    }
+
+    const greeting = maven.get('src/main/java/com/acme/shop/domain/Greeting.java');
+    assert.match(greeting, item.greeting);
+    assert.match(
+      maven.get('src/main/java/com/acme/shop/service/GreetingService.java'),
+      item.service,
+    );
+    if (item.moduleImport) {
+      assert.match(greeting, /import module java\.base;/);
+      assert.doesNotMatch(greeting, /import java\.time\./);
+    } else {
+      assert.doesNotMatch(greeting, /import module java\.base;/);
+    }
+  }
+
+  const java25Maven = await renderProject({
+    database: 'h2',
+    buildTool: 'maven',
+    docker: true,
+    versions: { java: 25, springBoot: '4.1', angular: 22 },
+  });
+  assert.match(java25Maven.get('Dockerfile'), /FROM maven:3\.9-eclipse-temurin-25-alpine/);
+  assert.match(java25Maven.get('Dockerfile'), /FROM eclipse-temurin:25-jre-alpine/);
+
+  const java17Gradle = await renderProject({
+    database: 'h2',
+    buildTool: 'gradle',
+    docker: true,
+    versions: { java: 17, springBoot: '3.5', angular: 20 },
+  });
+  assert.match(java17Gradle.get('Dockerfile'), /FROM gradle:8\.14\.3-jdk17-alpine/);
+  assert.match(java17Gradle.get('Dockerfile'), /FROM eclipse-temurin:17-jre-alpine/);
+
+  const java25Gradle = await renderProject({
+    database: 'h2',
+    buildTool: 'gradle',
+    docker: true,
+    versions: { java: 25, springBoot: '4.1', angular: 22 },
+  });
+  assert.match(java25Gradle.get('Dockerfile'), /FROM gradle:9\.1\.0-jdk25-alpine/);
+});
+
 test('renders entity artifacts and a Flyway migration for configured entities', async () => {
   const product = {
     name: 'Product',

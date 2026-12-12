@@ -1,11 +1,11 @@
 spring:
   application:
     name: {{kebabCase project.name}}
-{{#unless (eq toolchain.java.version 17)}}
+{{#if toolchain.java.features.virtualThreads}}
   threads:
     virtual:
       enabled: true
-{{/unless}}
+{{/if}}
   datasource:
 {{#if (eq project.options.database "postgresql")}}
     url: jdbc:postgresql://localhost:5432/{{snakeCase project.name}}

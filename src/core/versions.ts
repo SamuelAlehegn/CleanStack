@@ -50,6 +50,48 @@ export const DEFAULT_VERSION_CONFIG: VersionConfig = {
 
 export type SupportLevel = 'default' | 'supported' | 'legacy';
 
+/**
+ * Language-level features a template may use for a given Java target. Flags
+ * describe finalized language features only; the generator never enables
+ * preview language features in a generated build.
+ */
+export interface JavaLanguageFeatures {
+  records: boolean;
+  sealedTypes: boolean;
+  switchExpressions: boolean;
+  textBlocks: boolean;
+  patternMatchingForSwitch: boolean;
+  recordPatterns: boolean;
+  virtualThreads: boolean;
+  sequencedCollections: boolean;
+  unnamedVariablesAndPatterns: boolean;
+  moduleImportDeclarations: boolean;
+  scopedValues: boolean;
+  flexibleConstructorBodies: boolean;
+  compactSourceFiles: boolean;
+}
+
+/**
+ * Build tooling that must understand the target class-file version. Runtime
+ * dependencies stay owned by the Spring Boot BOM, so they are not duplicated
+ * here.
+ */
+export interface JavaBuildTooling {
+  /** maven-compiler-plugin release that understands the selected Java target. */
+  mavenCompilerPlugin: string;
+  /** Gradle version used by generated Docker images and documented requirements. */
+  gradle: string;
+}
+
+export interface JavaRelease {
+  version: JavaVersion;
+  /** Value passed to javac as `--release`, Maven `release`, and Gradle `options.release`. */
+  release: number;
+  support: SupportLevel;
+  build: JavaBuildTooling;
+  features: JavaLanguageFeatures;
+}
+
 export interface SpringBootRelease {
   line: SpringBootLine;
   /** Exact patch the generator pins; resolution keys off `line`, not the patch. */
@@ -93,9 +135,81 @@ export interface CompatibilityMatrix {
   verifiedOn: string;
   defaults: VersionConfig;
   keywords: Record<VersionKeyword, VersionConfig>;
+  java: readonly JavaRelease[];
   springBoot: readonly SpringBootRelease[];
   angular: readonly AngularRelease[];
 }
+
+/**
+ * Java language levels the generator understands. Templates read these flags
+ * instead of comparing raw version numbers, so adding a JDK does not require
+ * touching every conditional.
+ */
+export const JAVA_RELEASES: readonly JavaRelease[] = [
+  {
+    version: 17,
+    release: 17,
+    support: 'legacy',
+    build: { mavenCompilerPlugin: '3.13.0', gradle: '8.14.3' },
+    features: {
+      records: true,
+      sealedTypes: true,
+      switchExpressions: true,
+      textBlocks: true,
+      patternMatchingForSwitch: false,
+      recordPatterns: false,
+      virtualThreads: false,
+      sequencedCollections: false,
+      unnamedVariablesAndPatterns: false,
+      moduleImportDeclarations: false,
+      scopedValues: false,
+      flexibleConstructorBodies: false,
+      compactSourceFiles: false,
+    },
+  },
+  {
+    version: 21,
+    release: 21,
+    support: 'default',
+    build: { mavenCompilerPlugin: '3.13.0', gradle: '8.14.3' },
+    features: {
+      records: true,
+      sealedTypes: true,
+      switchExpressions: true,
+      textBlocks: true,
+      patternMatchingForSwitch: true,
+      recordPatterns: true,
+      virtualThreads: true,
+      sequencedCollections: true,
+      unnamedVariablesAndPatterns: false,
+      moduleImportDeclarations: false,
+      scopedValues: false,
+      flexibleConstructorBodies: false,
+      compactSourceFiles: false,
+    },
+  },
+  {
+    version: 25,
+    release: 25,
+    support: 'supported',
+    build: { mavenCompilerPlugin: '3.14.1', gradle: '9.1.0' },
+    features: {
+      records: true,
+      sealedTypes: true,
+      switchExpressions: true,
+      textBlocks: true,
+      patternMatchingForSwitch: true,
+      recordPatterns: true,
+      virtualThreads: true,
+      sequencedCollections: true,
+      unnamedVariablesAndPatterns: true,
+      moduleImportDeclarations: true,
+      scopedValues: true,
+      flexibleConstructorBodies: true,
+      compactSourceFiles: true,
+    },
+  },
+];
 
 /**
  * Single source of truth for supported toolchains and the `latest` / `lts`
@@ -112,6 +226,7 @@ export const COMPATIBILITY_MATRIX: CompatibilityMatrix = {
     // Java has a formal upstream LTS; see docs/version-support-design.md.
     lts: { java: 21, springBoot: '4.0', angular: 21 },
   },
+  java: JAVA_RELEASES,
   springBoot: [
     // Patch values are pinned per generator release; the resolver keys off the line.
     // springdoc 2.x tracks Spring Boot 3; springdoc 3.0 and 3.2 target Boot 4.0 and 4.1.
@@ -172,7 +287,12 @@ export const COMPATIBILITY_MATRIX: CompatibilityMatrix = {
 };
 
 export interface ToolchainContext {
-  java: { version: JavaVersion };
+  java: {
+    version: JavaVersion;
+    release: number;
+    build: JavaBuildTooling;
+    features: JavaLanguageFeatures;
+  };
   springBoot: { line: SpringBootLine; version: string; springdocVersion: string };
   angular: {
     major: AngularVersion;
@@ -214,6 +334,14 @@ export function getSpringBootRelease(line: SpringBootLine): SpringBootRelease {
   const release = COMPATIBILITY_MATRIX.springBoot.find((candidate) => candidate.line === line);
   if (release === undefined) {
     throw new Error(`Compatibility matrix is missing Spring Boot ${line}.`);
+  }
+  return release;
+}
+
+export function getJavaRelease(version: JavaVersion): JavaRelease {
+  const release = COMPATIBILITY_MATRIX.java.find((candidate) => candidate.version === version);
+  if (release === undefined) {
+    throw new Error(`Compatibility matrix is missing Java ${version}.`);
   }
   return release;
 }
@@ -390,10 +518,16 @@ export function versionVariants(versions: VersionConfig, pack: TemplatePack): st
 }
 
 export function buildToolchainContext(versions: VersionConfig): ToolchainContext {
+  const java = getJavaRelease(versions.java);
   const springBoot = getSpringBootRelease(versions.springBoot);
   const angular = getAngularRelease(versions.angular);
   return {
-    java: { version: versions.java },
+    java: {
+      version: java.version,
+      release: java.release,
+      build: java.build,
+      features: java.features,
+    },
     springBoot: {
       line: springBoot.line,
       version: springBoot.version,

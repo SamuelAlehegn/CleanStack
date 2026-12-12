@@ -4,11 +4,13 @@ import {
   ANGULAR_VERSIONS,
   COMPATIBILITY_MATRIX,
   DEFAULT_VERSION_CONFIG,
+  JAVA_RELEASES,
   JAVA_VERSIONS,
   SPRING_BOOT_LINES,
   assertSupportedVersions,
   buildToolchainContext,
   formatVersions,
+  getJavaRelease,
   resolveVersions,
   validateVersions,
   versionVariants,
@@ -121,8 +123,14 @@ test('builds version overlay tags in runtime-before-language order', () => {
 });
 
 test('builds a toolchain context with pinned versions', () => {
+  const java = getJavaRelease(21);
   assert.deepEqual(buildToolchainContext(resolveVersions()), {
-    java: { version: 21 },
+    java: {
+      version: 21,
+      release: 21,
+      build: java.build,
+      features: java.features,
+    },
     springBoot: { line: '4.1', version: '4.1.2', springdocVersion: '3.2.0' },
     angular: {
       major: 22,
@@ -134,6 +142,47 @@ test('builds a toolchain context with pinned versions', () => {
       testTooling: { vitest: '^5.0.0', jsdom: '^30.0.0' },
     },
   });
+});
+
+test('describes Java language and build tooling differences', () => {
+  assert.deepEqual(
+    JAVA_RELEASES.map((release) => release.version),
+    [...JAVA_VERSIONS],
+  );
+  assert.deepEqual(
+    JAVA_RELEASES.map((release) => [release.version, release.release, release.build]),
+    [
+      [17, 17, { mavenCompilerPlugin: '3.13.0', gradle: '8.14.3' }],
+      [21, 21, { mavenCompilerPlugin: '3.13.0', gradle: '8.14.3' }],
+      [25, 25, { mavenCompilerPlugin: '3.14.1', gradle: '9.1.0' }],
+    ],
+  );
+
+  const java17 = getJavaRelease(17);
+  assert.equal(java17.features.records, true);
+  assert.equal(java17.features.switchExpressions, true);
+  assert.equal(java17.features.patternMatchingForSwitch, false);
+  assert.equal(java17.features.virtualThreads, false);
+
+  const java21 = getJavaRelease(21);
+  assert.equal(java21.features.patternMatchingForSwitch, true);
+  assert.equal(java21.features.recordPatterns, true);
+  assert.equal(java21.features.virtualThreads, true);
+  assert.equal(java21.features.moduleImportDeclarations, false);
+
+  const java25 = getJavaRelease(25);
+  assert.equal(java25.features.virtualThreads, true);
+  assert.equal(java25.features.unnamedVariablesAndPatterns, true);
+  assert.equal(java25.features.moduleImportDeclarations, true);
+  assert.equal(java25.features.flexibleConstructorBodies, true);
+
+  for (const release of JAVA_RELEASES) {
+    assert.equal(release.release, release.version);
+    assert.equal(release.features.records, true);
+    assert.equal(release.features.sealedTypes, true);
+    assert.match(release.build.mavenCompilerPlugin, /^\d+\.\d+\.\d+$/);
+    assert.match(release.build.gradle, /^\d+\.\d+\.\d+$/);
+  }
 });
 
 test('keeps version-specific toolchain details on each matrix row', () => {
@@ -189,6 +238,10 @@ test('keeps the compatibility matrix internally consistent', () => {
   assert.deepEqual(
     COMPATIBILITY_MATRIX.springBoot.map((release) => release.line).sort(),
     [...SPRING_BOOT_LINES].sort(),
+  );
+  assert.deepEqual(
+    COMPATIBILITY_MATRIX.java.map((release) => release.version).sort(),
+    [...JAVA_VERSIONS].sort((left, right) => left - right),
   );
   assert.deepEqual(
     COMPATIBILITY_MATRIX.angular

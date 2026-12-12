@@ -135,8 +135,10 @@ only the backend.
 - JWT resource-server security, cookie-based sessions, OIDC
   (Keycloak/Auth0), or no authentication
 - springdoc OpenAPI/Swagger UI and Actuator health endpoints
+- Java 17-25 language levels: records on every target, sealed types and pattern
+  matching for Java 21+, and module imports for Java 25
 - Virtual threads enabled for Java 21+ targets
-- Optional Dockerfile and Docker Compose environment
+- Optional Dockerfile and Docker Compose environment built with the selected JDK
 
 ### Frontend
 

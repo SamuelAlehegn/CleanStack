@@ -207,7 +207,7 @@ test('detects old Node.js and Java versions with upgrade suggestions', async () 
 
     const java = check(report, 'Java');
     assert.equal(java.status, 'fail');
-    assert.match(java.detail, /target Java 21\+/);
+    assert.match(java.detail, /targets Java 21/);
     assert.ok(java.suggestions.some((suggestion) => /JDK 21/.test(suggestion)));
   } finally {
     await rm(root, { recursive: true, force: true });
@@ -255,6 +255,60 @@ test('warns when Node.js does not satisfy the generated Angular engine range', a
       const node = check(await collect(nodeVersion), 'Node.js');
       assert.equal(node.status, 'ok', `${nodeVersion} should satisfy the range`);
     }
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('checks Java against the version stored in project metadata', async () => {
+  const root = await createWorkspace();
+  try {
+    const backend = path.join(root, 'demo-backend');
+    await mkdir(path.join(backend, 'src', 'main', 'java', 'com', 'example'), { recursive: true });
+    await writeFile(path.join(backend, 'pom.xml'), '<project/>\n');
+    await writeFile(
+      path.join(backend, 'src', 'main', 'java', 'com', 'example', 'DemoApplication.java'),
+      'package com.example;\npublic class DemoApplication {}\n',
+    );
+    const metadataPath = path.join(backend, '.cleanstack', 'project.json');
+    await mkdir(path.dirname(metadataPath), { recursive: true });
+    const writeVersions = (java) =>
+      writeFile(
+        metadataPath,
+        JSON.stringify({
+          version: 1,
+          config: {
+            name: 'demo',
+            packageName: 'com.example',
+            entities: [],
+            versions: { java, springBoot: java === 17 ? '3.5' : '4.1', angular: 22 },
+            options: {},
+          },
+        }),
+      );
+    const collect = (javaOutput) =>
+      collectDoctorReport({
+        cwd: backend,
+        env: {},
+        nodeVersion: '22.22.3',
+        commandRunner: runnerFrom({ ...healthyOutputs, java: javaOutput }),
+        templateRoot: path.resolve('templates'),
+        freeDiskBytes: 10 * 1024 ** 3,
+      });
+
+    await writeVersions(17);
+    const java17 = check(await collect('openjdk version "17.0.12" 2024-07-16'), 'Java');
+    assert.equal(java17.status, 'ok');
+
+    const oldJava = check(await collect('openjdk version "11.0.22" 2024-01-16'), 'Java');
+    assert.equal(oldJava.status, 'fail');
+    assert.match(oldJava.detail, /targets Java 17/);
+
+    await writeVersions(25);
+    const java21 = check(await collect(healthyOutputs.java), 'Java');
+    assert.equal(java21.status, 'warn');
+    assert.match(java21.detail, /targets Java 25/);
+    assert.ok(java21.suggestions.some((suggestion) => /JDK 25/.test(suggestion)));
   } finally {
     await rm(root, { recursive: true, force: true });
   }

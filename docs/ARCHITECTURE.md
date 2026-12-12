@@ -328,9 +328,10 @@ layout, decision rule, and examples.
 `templateContext` supplies `project`, top-level project fields, `entities`,
 `versions`, `toolchain`, `ApplicationName`, and, for entity-scoped renders,
 `entity`. `versions` carries the selected lines/majors for equality checks;
-`toolchain` carries pinned values (Spring Boot patch and springdoc version,
+`toolchain` carries pinned values (Java release, language-feature flags,
+compiler plugin and Gradle versions, Spring Boot patch and springdoc version,
 Angular minor, Node range, TypeScript range, and test-runner/zoneless mode) for
-emission. Helpers include casing (`camelCase`, `pascalCase`,
+emission and feature checks. Helpers include casing (`camelCase`, `pascalCase`,
 `kebabCase`, `snakeCase`, `capitalize`, `lowercase`, `uppercase`, `pluralize`),
 `packagePath`, `eq`, and `json`.
 
@@ -473,16 +474,21 @@ and HTTP interceptor.
 
 ### Operations
 
-- Virtual threads are enabled for Java 21 and later targets; the Spring Boot
-  3.5 + Java 17 path omits them.
+- The build targets the selected Java release with the compiler `release` flag
+  (Maven) or `options.release` (Gradle), so newer JDK APIs are not used by
+  accident. Preview features are never enabled.
+- Java 17 output uses the shared record/service baseline; Java 21+ uses a sealed
+  greeting hierarchy with a pattern switch, and Java 25 adds a module import.
+- Virtual threads are enabled when the selected Java release supports them; the
+  Spring Boot 3.5 + Java 17 path omits them.
 - Actuator exposes `health` and `info`; Spring Boot 3.5 enables the liveness
   and readiness probe groups explicitly, while Boot 4.x enables them by
   default.
 - Graceful shutdown has a 20-second timeout.
 - springdoc serves `/v3/api-docs`, `/v3/api-docs.yaml`, and `/swagger-ui.html`.
 - The server port is `${SERVER_PORT:8080}`.
-- Optional Docker files build a multi-stage image and a Compose stack with the
-  selected database.
+- Optional Docker files build a multi-stage image with the selected JDK and
+  Gradle versions and a Compose stack with the selected database.
 
 ## Generated frontend architecture
 
