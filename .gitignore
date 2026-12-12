@@ -9,3 +9,4 @@ pnpm-debug.log*
 .env.*
 !.env.example
 CleanStack.md
+docs/version-support-design.md

@@ -7,7 +7,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>4.1.2</version>
+        <version>{{toolchain.springBoot.version}}</version>
         <relativePath/>
     </parent>
 
@@ -18,8 +18,10 @@
     <description>{{pascalCase project.name}} service generated with CleanStack.</description>
 
     <properties>
-        <java.version>21</java.version>
-        <springdoc.version>3.2.0</springdoc.version>
+        <java.version>{{toolchain.java.version}}</java.version>
+        <maven.compiler.release>{{toolchain.java.release}}</maven.compiler.release>
+        <maven.compiler.parameters>true</maven.compiler.parameters>
+        <springdoc.version>{{toolchain.springBoot.springdocVersion}}</springdoc.version>
     </properties>
 
     <dependencies>
@@ -46,8 +48,8 @@
         </dependency>
 {{#if (eq project.options.migrationTool "liquibase")}}
         <dependency>
-            <groupId>org.liquibase</groupId>
-            <artifactId>liquibase-core</artifactId>
+            <groupId>org.springframework.boot</groupId>
+            <artifactId>spring-boot-starter-liquibase</artifactId>
         </dependency>
 {{else}}
         <dependency>
@@ -118,6 +120,15 @@
 
     <build>
         <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <version>{{toolchain.java.build.mavenCompilerPlugin}}</version>
+                <configuration>
+                    <release>${maven.compiler.release}</release>
+                    <parameters>true</parameters>
+                </configuration>
+            </plugin>
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>
