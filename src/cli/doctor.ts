@@ -17,7 +17,7 @@ const COMMAND_TIMEOUT_MS = 5000;
 const MIN_NODE_MAJOR = 22;
 /** Default Angular release's Node range; the template reads the same matrix entry. */
 export const GENERATED_ANGULAR_NODE_RANGE = getAngularRelease(DEFAULT_VERSION_CONFIG.angular).node;
-const MIN_JAVA_MAJOR = 21;
+const MIN_JAVA_MAJOR = 17;
 const TEMPLATE_PACKS = ['spring-boot', 'angular', 'project'] as const;
 /** Limits how many template problems are printed before the rest are summarized. */
 const MAX_TEMPLATE_PROBLEMS = 5;
@@ -115,6 +115,7 @@ export async function collectDoctorReport(options: DoctorCheckOptions = {}): Pro
   const runner = options.commandRunner ?? defaultRunner;
   const project = await detectProject(cwd);
   const angularNodeRange = await projectAngularNodeRange(project);
+  const targetJava = await projectJavaVersion(project);
 
   const checks = await Promise.all([
     checkNode(
@@ -122,7 +123,7 @@ export async function collectDoctorReport(options: DoctorCheckOptions = {}): Pro
       project?.frontend !== undefined,
       angularNodeRange,
     ),
-    checkJava(runner),
+    checkJava(runner, targetJava),
     checkBuildTool(project, runner),
     checkAngularCli(project, runner),
     checkGit(runner),
@@ -268,7 +269,18 @@ function compareNodeVersions(a: ParsedNodeVersion, b: ParsedNodeVersion): number
   return a.patch - b.patch;
 }
 
-async function checkJava(runner: CommandRunner): Promise<DoctorCheck> {
+async function projectJavaVersion(project: GeneratedProject | undefined): Promise<number> {
+  if (project === undefined) return DEFAULT_VERSION_CONFIG.java;
+  try {
+    const metadata = await readProjectMetadata(project.rootDir);
+    return (metadata?.versions ?? DEFAULT_VERSION_CONFIG).java;
+  } catch {
+    // Broken metadata is reported by the configuration check; keep Java usable.
+    return DEFAULT_VERSION_CONFIG.java;
+  }
+}
+
+async function checkJava(runner: CommandRunner, targetJava: number): Promise<DoctorCheck> {
   try {
     const result = await runner('java', ['-version']);
     const output = `${result.stderr}\n${result.stdout}`.trim();
@@ -281,15 +293,15 @@ async function checkJava(runner: CommandRunner): Promise<DoctorCheck> {
         suggestions: ['Run "java -version" manually and check that Java is on PATH.'],
       };
     }
-    if (major >= MIN_JAVA_MAJOR) {
+    if (major >= targetJava) {
       return { name: 'Java', status: 'ok', detail: `Java ${major}` };
     }
     return {
       name: 'Java',
-      status: major < 17 ? 'fail' : 'warn',
-      detail: `Java ${major} found; generated projects target Java ${MIN_JAVA_MAJOR}+.`,
+      status: major >= MIN_JAVA_MAJOR ? 'warn' : 'fail',
+      detail: `Java ${major} found; the generated backend targets Java ${targetJava}.`,
       suggestions: [
-        `Install JDK ${MIN_JAVA_MAJOR} or newer (for example Eclipse Temurin or Microsoft OpenJDK).`,
+        `Install JDK ${targetJava} or newer (for example Eclipse Temurin or Microsoft OpenJDK).`,
         'Set JAVA_HOME to the JDK installation and add its bin directory to PATH.',
         'Run "java -version" to verify the active JDK.',
       ],
@@ -300,7 +312,7 @@ async function checkJava(runner: CommandRunner): Promise<DoctorCheck> {
       status: 'warn',
       detail: 'Java was not found on PATH.',
       suggestions: [
-        `Install JDK ${MIN_JAVA_MAJOR} or newer to build the generated backend.`,
+        `Install JDK ${targetJava} or newer to build the generated backend.`,
         'Set JAVA_HOME and add its bin directory to PATH, then open a new terminal.',
       ],
     };

@@ -19,6 +19,8 @@
 
     <properties>
         <java.version>{{toolchain.java.version}}</java.version>
+        <maven.compiler.release>{{toolchain.java.release}}</maven.compiler.release>
+        <maven.compiler.parameters>true</maven.compiler.parameters>
         <springdoc.version>{{toolchain.springBoot.springdocVersion}}</springdoc.version>
     </properties>
 
@@ -113,6 +115,15 @@
 
     <build>
         <plugins>
+            <plugin>
+                <groupId>org.apache.maven.plugins</groupId>
+                <artifactId>maven-compiler-plugin</artifactId>
+                <version>{{toolchain.java.build.mavenCompilerPlugin}}</version>
+                <configuration>
+                    <release>${maven.compiler.release}</release>
+                    <parameters>true</parameters>
+                </configuration>
+            </plugin>
             <plugin>
                 <groupId>org.springframework.boot</groupId>
                 <artifactId>spring-boot-maven-plugin</artifactId>

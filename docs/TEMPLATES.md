@@ -290,14 +290,31 @@ The context passed to every template has three layers:
 
 Version data is exposed in two shapes:
 
-| Variable    | Shape                                                                                                                                                                                                                                                   | Use for                                                                    |
-| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| `versions`  | `{ java: 21, springBoot: "4.1", angular: 22 }` (the selected lines/majors)                                                                                                                                                                              | equality checks such as `(eq versions.angular 20)`                         |
-| `toolchain` | Pinned resolved data: `java.version`, `springBoot.line`, `springBoot.version`, `springBoot.springdocVersion`, `angular.major`, `angular.version`, `angular.node`, `angular.typescript`, `angular.testRunner`, `angular.zoneless`, `angular.testTooling` | emitted values such as versions, artifact names, Node ranges, test tooling |
+| Variable    | Shape                                                                                                                                                                                                                                                                                                  | Use for                                               |
+| ----------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------- |
+| `versions`  | `{ java: 21, springBoot: "4.1", angular: 22 }` (the selected lines/majors)                                                                                                                                                                                                                             | equality checks such as `(eq versions.angular 20)`    |
+| `toolchain` | Pinned resolved data: `java.version`, `java.release`, `java.build`, `java.features`, `springBoot.line`, `springBoot.version`, `springBoot.springdocVersion`, `angular.major`, `angular.version`, `angular.node`, `angular.typescript`, `angular.testRunner`, `angular.zoneless`, `angular.testTooling` | emitted values, compiler settings, and feature checks |
 
 Prefer `toolchain.*` for output and `versions.*` only when behavior changes.
 The `TemplateEngine` adds both objects when it is constructed with `versions`
 and the render context does not already provide them.
+
+Java templates should branch on `toolchain.java.features.*` rather than raw
+versions. The flags describe finalized language features only:
+
+| Flag                                                                                          | 17  | 21  | 25  |
+| --------------------------------------------------------------------------------------------- | --- | --- | --- |
+| `records`, `sealedTypes`, `switchExpressions`, `textBlocks`                                   | yes | yes | yes |
+| `patternMatchingForSwitch`, `recordPatterns`, `virtualThreads`, `sequencedCollections`        | no  | yes | yes |
+| `unnamedVariablesAndPatterns`                                                                 | no  | no  | yes |
+| `moduleImportDeclarations`, `scopedValues`, `flexibleConstructorBodies`, `compactSourceFiles` | no  | no  | yes |
+
+Build data lives in the same object: `toolchain.java.release` is the value for
+`--release`, `toolchain.java.build.mavenCompilerPlugin` is the recommended
+`maven-compiler-plugin`, and `toolchain.java.build.gradle` is the Gradle
+version used by Docker images and documented requirements. Runtime dependency
+versions stay in the Spring Boot BOM; only the compiler tooling needs a
+JDK-specific pin.
 
 Entity-scoped templates additionally receive `entity` for the current entity.
 
@@ -544,7 +561,8 @@ templates/spring-boot/
   build/pom.xml.hbs                              ← shared
   versions/
     spring-boot-3.5/build/pom.xml.hbs            ← only 3.5 differs
-    java-25/java/domain/Entity.java.hbs          ← only Java 25 differs
+    java-21/java/domain/Greeting.java.hbs        ← Java 21 language features
+    java-25/java/domain/Greeting.java.hbs        ← Java 25 module import
 templates/angular/
   src/app/...                                    ← shared
   versions/
@@ -649,13 +667,14 @@ Use `when` when the file should not be generated at all.
 | Difference                                         | Mechanism                                         |
 | -------------------------------------------------- | ------------------------------------------------- |
 | Version number, artifact id, Node range            | `{{toolchain.*}}` interpolation                   |
+| Compiler release or Maven/Gradle plugin version    | `{{toolchain.java.*}}` interpolation              |
 | One starter or dependency name differs             | Short `{{#if}}` in the shared template            |
 | Spring Boot 4 starter set differs from 3.5         | `spring-boot-3.5/build/…` overlay                 |
 | Spring Boot 3.5 actuator probes need extra config  | Short `{{#if}}` in `application.yml`              |
 | Angular test runner, TypeScript, or zoneless mode  | `toolchain.*` plus a small conditional            |
 | Angular control flow syntax differs by major       | Versioned page/fragment partial (`angular-20/…`)  |
 | Spring Security filter-chain style differs         | Versioned security partial (`spring-boot-3.5/…`)  |
-| Java language feature or whole class shape differs | `java-17/…` overlay or a small conditional        |
+| Java language feature or whole class shape differs | `java-17/…`, `java-21/…`, or `java-25/…` overlay  |
 | File exists only for some versions                 | Manifest `when: { "versions.springBoot": [...] }` |
 | Same divergent block repeated across templates     | One versioned partial, shared callers             |
 
@@ -665,11 +684,18 @@ so the security templates stay shared for the current matrix. Likewise,
 shared. Keep the overlay options for a future line that removes an API the
 templates use.
 
+The Java overlays follow the same rule: the shared `Greeting` record is the
+Java 17 baseline, `java-21` replaces it with a sealed hierarchy and pattern
+switch, and `java-25` adds a module import. Build files stay shared because
+only values differ; they read `toolchain.java.release` and
+`toolchain.java.build.*`.
+
 ### Adding a new version
 
 1. Add the release to `COMPATIBILITY_MATRIX` and the relevant version list in
-   `src/core/versions.ts`; update `latest` / `lts` profiles if it becomes a
-   keyword target.
+   `src/core/versions.ts`; for Java, also add a `JavaRelease` row with its
+   compiler flags, build tooling, and finalized language features. Update
+   `latest` / `lts` profiles if it becomes a keyword target.
 2. Update `versionVariants()` only if the pack-to-tag mapping changes.
 3. Add overlay files or partials only where output genuinely differs; an empty
    overlay directory is not meaningful.

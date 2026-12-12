@@ -12,6 +12,12 @@ java {
     }
 }
 
+tasks.withType<JavaCompile>().configureEach {
+    options.release.set({{toolchain.java.release}})
+    options.encoding = "UTF-8"
+    options.compilerArgs.add("-parameters")
+}
+
 repositories {
     mavenCentral()
 }
