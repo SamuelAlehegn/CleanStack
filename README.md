@@ -278,19 +278,22 @@ built bundle and demo data without accessing project files.
 | [OpenAPI integration](docs/OPENAPI.md)            | springdoc, client generation, contract-first workflows, manifests               |
 | [Extensions](docs/EXTENSIONS.md)                  | Adding field types and frontend frameworks without forking the core             |
 | [Comparison](docs/COMPARISON.md)                  | CleanStack versus JHipster, Spring Initializr, Bootify, and Seed4J              |
+| [Version testing](docs/version-testing.md)        | Supported matrix, structural/golden tests, and verification commands            |
 | [Contributing](docs/CONTRIBUTING.md)              | Development setup, tests, conventions, pull request checklist                   |
 
 ## Development
 
 ```sh
-npm run build          # compile the CLI and library to dist/
-npm test               # build, then run the Node test suite
-npm run test:e2e       # opt-in full-stack test; needs Java 21, Maven, network
-npm run lint           # ESLint
-npm run format:check   # Prettier check
-npm run ui:check       # type-check the Studio sources
-npm run ui             # build and start Studio with the local API
-npm run ui:dev         # Vite hot reload plus the local API
+npm run build           # compile the CLI and library to dist/
+npm test                # build, then run the Node test suite
+npm run test:versions   # version matrix unit, structural, and golden tests
+npm run test:e2e        # opt-in full-stack test; needs Java 21, Maven, network
+npm run verify:versions # generate and verify every supported version combination
+npm run lint            # ESLint
+npm run format:check    # Prettier check
+npm run ui:check        # type-check the Studio sources
+npm run ui              # build and start Studio with the local API
+npm run ui:dev          # Vite hot reload plus the local API
 ```
 
 See [Contributing](docs/CONTRIBUTING.md) for the test strategy, repository

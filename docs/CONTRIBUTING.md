@@ -38,24 +38,26 @@ development workflow. Use `npm link`, `node dist/cli/index.js`, or
 
 ## Scripts
 
-| Script                 | Purpose                                                     |
-| ---------------------- | ----------------------------------------------------------- |
-| `npm run build`        | Compile `src/` to `dist/` with TypeScript                   |
-| `npm test`             | Build, then run the Node test suite                         |
-| `npm run test:e2e`     | Build, then run the opt-in full-stack end-to-end test       |
-| `npm run lint`         | Run ESLint over the repository                              |
-| `npm run format`       | Format supported files with Prettier                        |
-| `npm run format:check` | Check formatting without writing                            |
-| `npm run clean`        | Remove `dist/`                                              |
-| `npm run ui`           | Build CLI and Studio, then start Studio with the local API  |
-| `npm run ui:dev`       | Start Vite with hot reload and the local engine API         |
-| `npm run ui:build`     | Build the Studio bundle into `web/dist`                     |
-| `npm run ui:check`     | Type-check the Studio sources                               |
-| `npm run ui:static`    | Build CLI and Studio, then serve static demo mode           |
-| `npm run commitlint`   | Lint commit messages (also runs from the `commit-msg` hook) |
-| `npm run changeset`    | Record a release note for a user-visible change             |
-| `npm run version`      | Apply pending changesets and update `CHANGELOG.md`          |
-| `npm run release`      | Publish the package and create the GitHub release           |
+| Script                    | Purpose                                                     |
+| ------------------------- | ----------------------------------------------------------- |
+| `npm run build`           | Compile `src/` to `dist/` with TypeScript                   |
+| `npm test`                | Build, then run the Node test suite                         |
+| `npm run test:versions`   | Build, then run the version matrix tests                    |
+| `npm run test:e2e`        | Build, then run the opt-in full-stack end-to-end test       |
+| `npm run verify:versions` | Generate and verify every supported version combination     |
+| `npm run lint`            | Run ESLint over the repository                              |
+| `npm run format`          | Format supported files with Prettier                        |
+| `npm run format:check`    | Check formatting without writing                            |
+| `npm run clean`           | Remove `dist/`                                              |
+| `npm run ui`              | Build CLI and Studio, then start Studio with the local API  |
+| `npm run ui:dev`          | Start Vite with hot reload and the local engine API         |
+| `npm run ui:build`        | Build the Studio bundle into `web/dist`                     |
+| `npm run ui:check`        | Type-check the Studio sources                               |
+| `npm run ui:static`       | Build CLI and Studio, then serve static demo mode           |
+| `npm run commitlint`      | Lint commit messages (also runs from the `commit-msg` hook) |
+| `npm run changeset`       | Record a release note for a user-visible change             |
+| `npm run version`         | Apply pending changesets and update `CHANGELOG.md`          |
+| `npm run release`         | Publish the package and create the GitHub release           |
 
 Prettier is the source of truth for formatting: single quotes, trailing commas,
 100-column lines, LF endings. Do not hand-format around it. The template packs
@@ -228,30 +230,38 @@ For an override-only test, create `.cleanstack/templates/<pack>/...` and use
 runner. Tests import the compiled files from `dist/`, so a stale build can hide
 a change; the npm script builds automatically for this reason.
 
-| Suite                              | Focus                                                        |
-| ---------------------------------- | ------------------------------------------------------------ |
-| `config.test.js`                   | Zod schemas, defaults, validation refinements                |
-| `config-loader.test.js`            | precedence, file discovery, CLI/environment parsing          |
-| `config-command.test.js`           | `config show/path/validate` output and errors                |
-| `new-command.test.js`              | project creation, options, layout, metadata, dry runs        |
-| `entity-command.test.js`           | descriptor discovery, inline fields, generation, sides       |
-| `relations.test.js`                | ownership, migrations, request/response relation shapes      |
-| `regenerate-command.test.js`       | metadata/config inference, `--all`, migration preservation   |
-| `template-engine.test.js`          | override resolution, helpers, partials, strict rendering     |
-| `template-overrides.test.js`       | project/user overrides, manifest replacement, precedence     |
-| `templates-command.test.js`        | `list`, `init`, `diff`, `reset`                              |
-| `spring-boot-templates.test.js`    | Spring Boot template renderings and generated-source checks  |
-| `protected-regions.test.js`        | marker parsing, checksums, languages, format errors          |
-| `protected-region-manager.test.js` | merge decisions, strategies, orphans, line endings           |
-| `openapi-command.test.js`          | input discovery, generator invocation, manifests, collisions |
-| `web-api.test.js`                  | Studio API routes, workspace safety, loopback restrictions   |
-| `ui-command.test.js`               | UI argument parsing, server startup, static mode             |
-| `doctor-command.test.js`           | environment checks and exit behavior                         |
-| `file-system.test.js`              | root confinement, dry runs, overwrite and backup behavior    |
-| `cli-program.test.js`              | command tree, aliases, global flags, help/version            |
-| `errors.test.js`                   | error formatting, suggestions, and exit-code helpers         |
-| `logger.test.js`                   | log levels, tables, colors, and quiet/verbose output         |
-| `e2e.test.js`                      | opt-in generated-project build, test, start, and API call    |
+Version support has an additional layered strategy described in
+[version-testing.md](version-testing.md): matrix unit tests, structural
+generation for every supported combination, curated golden files, and a single
+full-stack end-to-end run for the default toolchain.
+
+| Suite                               | Focus                                                        |
+| ----------------------------------- | ------------------------------------------------------------ |
+| `config.test.js`                    | Zod schemas, defaults, validation refinements                |
+| `config-loader.test.js`             | precedence, file discovery, CLI/environment parsing          |
+| `config-command.test.js`            | `config show/path/validate` output and errors                |
+| `new-command.test.js`               | project creation, options, layout, metadata, dry runs        |
+| `entity-command.test.js`            | descriptor discovery, inline fields, generation, sides       |
+| `relations.test.js`                 | ownership, migrations, request/response relation shapes      |
+| `regenerate-command.test.js`        | metadata/config inference, `--all`, migration preservation   |
+| `template-engine.test.js`           | override resolution, helpers, partials, strict rendering     |
+| `template-overrides.test.js`        | project/user overrides, manifest replacement, precedence     |
+| `templates-command.test.js`         | `list`, `init`, `diff`, `reset`                              |
+| `spring-boot-templates.test.js`     | Spring Boot template renderings and generated-source checks  |
+| `compatibility-matrix.test.js`      | every supported/unsupported version pair and error contract  |
+| `version-matrix-generation.test.js` | structural generation across the full supported matrix       |
+| `version-snapshot.test.js`          | golden files for high-value toolchain combinations           |
+| `protected-regions.test.js`         | marker parsing, checksums, languages, format errors          |
+| `protected-region-manager.test.js`  | merge decisions, strategies, orphans, line endings           |
+| `openapi-command.test.js`           | input discovery, generator invocation, manifests, collisions |
+| `web-api.test.js`                   | Studio API routes, workspace safety, loopback restrictions   |
+| `ui-command.test.js`                | UI argument parsing, server startup, static mode             |
+| `doctor-command.test.js`            | environment checks and exit behavior                         |
+| `file-system.test.js`               | root confinement, dry runs, overwrite and backup behavior    |
+| `cli-program.test.js`               | command tree, aliases, global flags, help/version            |
+| `errors.test.js`                    | error formatting, suggestions, and exit-code helpers         |
+| `logger.test.js`                    | log levels, tables, colors, and quiet/verbose output         |
+| `e2e.test.js`                       | opt-in generated-project build, test, start, and API call    |
 
 ### Writing tests
 
