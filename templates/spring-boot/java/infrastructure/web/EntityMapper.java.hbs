@@ -1,9 +1,14 @@
 package {{project.packageName}}.web.mapper;
 
+{{#if toolchain.java.features.moduleImportDeclarations}}
+{{#if entity.hasOwningCollections}}import module java.base;
+
+{{/if}}
+{{/if}}
 import {{project.packageName}}.domain.{{entity.className}};
 {{#each entity.mapperRepositories}}import {{../project.packageName}}.repository.{{className}}Repository;
-{{/each}}{{#if entity.hasOwningCollections}}import java.util.List;
-{{/if}}import {{project.packageName}}.web.dto.{{entity.className}}Request;
+{{/each}}{{#if entity.hasOwningCollections}}{{#unless toolchain.java.features.moduleImportDeclarations}}import java.util.List;
+{{/unless}}{{/if}}import {{project.packageName}}.web.dto.{{entity.className}}Request;
 import {{project.packageName}}.web.dto.{{entity.className}}Response;
 import org.springframework.stereotype.Component;
 

@@ -994,7 +994,7 @@ cleanstack doctor
 Doctor checks:
 
 - Node.js 22+
-- Java 21+
+- Java 17+ (the generated project's selected Java version when one is detected)
 - Maven or Gradle, matching the detected project
 - Angular CLI (optional, for frontend work)
 - Git

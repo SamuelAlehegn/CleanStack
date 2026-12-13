@@ -1,0 +1,12 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+{{#unless (eq toolchain.angular.major 22)}}
+    "outDir": "./out-tsc/spec",
+{{/unless}}
+    "types": [
+      "{{#if (eq toolchain.angular.testRunner 'karma')}}jasmine{{else}}vitest/globals{{/if}}"
+    ]
+  },
+  "include": ["src/**/*.d.ts", "src/**/*.spec.ts"]
+}

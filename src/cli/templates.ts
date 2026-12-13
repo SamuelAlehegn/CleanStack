@@ -1,6 +1,9 @@
 import { readdir } from 'node:fs/promises';
 import path from 'node:path';
-import { CliOptionError } from '../core/config-loader.js';
+import { CliOptionError, ConfigLoader, findConfigFileInAncestors } from '../core/config-loader.js';
+import { locateGeneratedProject } from '../core/project.js';
+import { readProjectMetadata } from '../core/project-metadata.js';
+import { DEFAULT_VERSION_CONFIG, type VersionConfig } from '../core/versions.js';
 import { readManifest } from '../templates/manifest.js';
 import {
   BUILT_IN_TEMPLATE_ROOT,
@@ -144,7 +147,10 @@ async function listTemplates(
   options: TemplatesCommandOptions,
 ): Promise<void> {
   const logger = options.logger;
-  const engine = new TemplateEngine({ projectRoot: cwd });
+  const engine = new TemplateEngine({
+    projectRoot: cwd,
+    versions: await resolveTemplateVersions(cwd),
+  });
   const packs = await selectPacks(engine, parsed.pack);
 
   const rows: Array<{ pack: string; template: string; destination: string; source: string }> = [];
@@ -156,18 +162,29 @@ async function listTemplates(
     const known = new Set<string>();
     for (const entry of manifest.files) {
       const templateName = `${pack}/${entry.template}`;
-      const { location } = await engine.resolve(templateName);
+      const { location, variant } = await engine.resolve(templateName);
       known.add(entry.template);
       rows.push({
         pack,
         template: entry.template,
         destination: entry.destination,
-        source: location,
+        source: variant === undefined ? location : `${location} (${variant})`,
       });
     }
 
     for (const [level, root] of overrides) {
       for (const relative of await listOverrideFiles(root, pack)) {
+        const versioned = splitVersionedRelative(relative);
+        if (versioned !== undefined) {
+          if (known.has(versioned.template)) continue;
+          rows.push({
+            pack,
+            template: relative,
+            destination: '-',
+            source: `${level} (${versioned.variant})`,
+          });
+          continue;
+        }
         if (!known.has(relative)) {
           rows.push({ pack, template: relative, destination: '-', source: level });
         }
@@ -378,6 +395,37 @@ function overrideRoots(cwd: string): Map<TemplateOverrideLocation, string> {
     ['project', path.join(cwd, '.cleanstack', 'templates')],
     ['user', path.join(getUserHome(), '.cleanstack', 'templates')],
   ]);
+}
+
+/**
+ * Best-effort version lookup for `templates list`: generated metadata wins,
+ * then a nearby configuration file, then the matrix defaults. Listing must stay
+ * usable outside a project, so lookup failures fall back instead of throwing.
+ */
+async function resolveTemplateVersions(cwd: string): Promise<VersionConfig> {
+  const project = await locateGeneratedProject({ cwd }).catch(() => undefined);
+  if (project !== undefined) {
+    const metadata = await readProjectMetadata(project.rootDir).catch(() => undefined);
+    if (metadata !== undefined) return metadata.versions;
+  }
+
+  const configPath = await findConfigFileInAncestors(cwd).catch(() => undefined);
+  if (configPath !== undefined) {
+    const loaded = await new ConfigLoader()
+      .loadDefaults({ cwd: path.dirname(configPath), configPath })
+      .catch(() => undefined);
+    if (loaded !== undefined) return loaded.versions;
+  }
+
+  return DEFAULT_VERSION_CONFIG;
+}
+
+/** Splits `versions/<tag>/<pack-relative-path>` override filenames. */
+function splitVersionedRelative(
+  relative: string,
+): { variant: string; template: string } | undefined {
+  const match = /^versions\/([^/]+)\/(.+)$/u.exec(relative);
+  return match === null ? undefined : { variant: match[1]!, template: match[2]! };
 }
 
 /** Restricts operations to known packs, or validates a requested pack name. */

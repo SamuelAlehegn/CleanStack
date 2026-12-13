@@ -91,6 +91,8 @@
     "build": "tsc -p tsconfig.json",
     "test": "npm run build && node --test",
     "test:e2e": "npm run build && node --test tests/e2e.test.js",
+    "test:versions": "npm run build && node --test tests/compatibility-matrix.test.js tests/version-matrix-generation.test.js tests/version-snapshot.test.js",
+    "verify:versions": "npm run build && node scripts/verify-version-matrix.mjs",
     "lint": "eslint .",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
