@@ -114,16 +114,18 @@ test('registers naming, pluralization, comparison, and JSON helpers', async () =
     await fixture.write(
       fixture.builtInTemplatesDir,
       'helpers.hbs',
-      '{{camelCase "HTTP response_code"}}|{{pascalCase "user profile"}}|{{pluralize "category"}}|{{pluralize 2 "entity"}}|{{#if (eq value "ok")}}yes{{/if}}|{{#if (or (eq value "no") (eq value "ok"))}}match{{/if}}|{{json payload}}|{{packagePath "com.acme.shop"}}|{{humanize "createdAt"}}',
+      '{{camelCase "HTTP response_code"}}|{{pascalCase "user profile"}}|{{pluralize "category"}}|{{pluralize 2 "entity"}}|{{#if (eq value "ok")}}yes{{/if}}|{{#if (or (eq value "no") (eq value "ok"))}}match{{/if}}|{{json payload}}|{{packagePath "com.acme.shop"}}|{{humanize "createdAt"}}|{{#if (isJavaBaseImport "java.time.Instant")}}base{{/if}}|{{#if (isJavaBaseImport "java.sql.Timestamp")}}sql{{/if}}|{{#if (isJavaBaseImport "java.net.http.HttpClient")}}http{{/if}}|{{#if (hasJavaBaseImport imports)}}has-base{{else}}no-base{{/if}}|{{#if (hasJavaBaseImport noImports)}}bad{{else}}empty-other{{/if}}',
     );
 
     const output = await fixture.engine().render('helpers', {
       value: 'ok',
       payload: { active: true },
+      imports: ['java.sql.Date', 'java.time.Instant'],
+      noImports: [],
     });
     assert.equal(
       output,
-      'httpResponseCode|UserProfile|categories|entities|yes|match|{\n  "active": true\n}|com/acme/shop|Created at',
+      'httpResponseCode|UserProfile|categories|entities|yes|match|{\n  "active": true\n}|com/acme/shop|Created at|base|||has-base|empty-other',
     );
   } finally {
     await fixture.cleanup();

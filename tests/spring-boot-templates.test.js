@@ -469,6 +469,68 @@ test('renders entity artifacts and a Flyway migration for configured entities', 
   );
 });
 
+test('applies the selected Java language level to entity artifacts', async () => {
+  const category = {
+    name: 'Category',
+    relations: [],
+    fields: [{ name: 'name', type: 'String', required: true, validations: [] }],
+  };
+  const product = {
+    name: 'Product',
+    relations: [{ type: 'many-to-many', target: 'Category', field: 'categories' }],
+    fields: [
+      { name: 'name', type: 'String', required: true, maxLength: 120, validations: [] },
+      { name: 'price', type: 'BigDecimal', required: true, min: 0, validations: [] },
+      { name: 'createdAt', type: 'Instant', required: true, validations: [] },
+    ],
+  };
+  const cases = [
+    { versions: { java: 17, springBoot: '3.5', angular: 20 }, moduleImport: false },
+    { versions: { java: 21, springBoot: '4.1', angular: 22 }, moduleImport: false },
+    { versions: { java: 25, springBoot: '4.1', angular: 22 }, moduleImport: true },
+  ];
+  const entityFiles = [
+    'src/main/java/com/acme/shop/domain/Product.java',
+    'src/main/java/com/acme/shop/service/ProductService.java',
+    'src/main/java/com/acme/shop/repository/ProductRepository.java',
+    'src/main/java/com/acme/shop/exception/ProductNotFoundException.java',
+    'src/main/java/com/acme/shop/controller/ProductController.java',
+    'src/main/java/com/acme/shop/web/dto/ProductRequest.java',
+    'src/main/java/com/acme/shop/web/dto/ProductResponse.java',
+    'src/main/java/com/acme/shop/web/mapper/ProductMapper.java',
+  ];
+
+  for (const item of cases) {
+    const files = await renderProject({ versions: item.versions, entities: [product, category] });
+    for (const file of entityFiles) {
+      const contents = files.get(file);
+      assert.ok(contents, `${file} should be rendered for Java ${item.versions.java}`);
+      if (item.moduleImport) {
+        assert.match(contents, /^import module java\.base;$/m, file);
+        assert.doesNotMatch(contents, /^import java\./m, file);
+      } else {
+        assert.doesNotMatch(contents, /^import module /m, file);
+        assert.match(contents, /^import java\./m, file);
+      }
+      assert.match(contents, /<cleanstack:user-code id=/, file);
+    }
+  }
+
+  // Artifacts with no java.base types must not emit an empty module import.
+  const noJavaImports = await renderProject({
+    versions: { java: 25, springBoot: '4.1', angular: 22 },
+    entities: [
+      { name: 'Note', relations: [], fields: [{ name: 'text', type: 'String', validations: [] }] },
+    ],
+  });
+  for (const file of [
+    'src/main/java/com/acme/shop/web/dto/NoteRequest.java',
+    'src/main/java/com/acme/shop/web/mapper/NoteMapper.java',
+  ]) {
+    assert.doesNotMatch(noJavaImports.get(file), /^import (?:module )?java\./m, file);
+  }
+});
+
 test('keeps server-generated fields out of requests and initializes them', async () => {
   const product = {
     name: 'Product',
