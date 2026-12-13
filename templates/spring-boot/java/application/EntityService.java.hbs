@@ -1,10 +1,16 @@
 package {{project.packageName}}.service;
 
+{{#if toolchain.java.features.moduleImportDeclarations}}
+import module java.base;
+
+{{/if}}
 import {{project.packageName}}.domain.{{entity.className}};
 import {{project.packageName}}.exception.{{entity.className}}NotFoundException;
 import {{project.packageName}}.repository.{{entity.className}}Repository;
+{{#unless toolchain.java.features.moduleImportDeclarations}}
 import java.util.List;
 import java.util.UUID;
+{{/unless}}
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 

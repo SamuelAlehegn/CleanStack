@@ -1,12 +1,18 @@
 package {{project.packageName}}.controller;
 
+{{#if toolchain.java.features.moduleImportDeclarations}}
+import module java.base;
+
+{{/if}}
 import {{project.packageName}}.service.{{entity.className}}Service;
 import {{project.packageName}}.web.dto.{{entity.className}}Request;
 import {{project.packageName}}.web.dto.{{entity.className}}Response;
 import {{project.packageName}}.web.mapper.{{entity.className}}Mapper;
+{{#unless toolchain.java.features.moduleImportDeclarations}}
 import java.net.URI;
 import java.util.List;
 import java.util.UUID;
+{{/unless}}
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;

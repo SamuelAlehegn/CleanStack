@@ -68,6 +68,22 @@ jobs:
           distribution: temurin
           java-version: 21
 
+      # The wrapper downloads Maven 3.9.9 from Maven Central on first use.
+      # Cache it so reruns do not depend on that download succeeding again.
+      - name: Cache the Maven wrapper distribution
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/wrapper/dists
+          key: maven-wrapper-${{ runner.os }}-${{ hashFiles('templates/spring-boot/build/maven-wrapper.properties.hbs') }}
+
+      - name: Cache Maven dependencies
+        uses: actions/cache@v4
+        with:
+          path: ~/.m2/repository
+          key: maven-repository-${{ runner.os }}-${{ hashFiles('templates/spring-boot/build/pom.xml.hbs', 'templates/spring-boot/versions/**/build/pom.xml.hbs', 'src/core/versions.ts') }}
+          restore-keys: |
+            maven-repository-${{ runner.os }}-
+
       - name: Install dependencies
         run: npm ci --no-audit --no-fund
 

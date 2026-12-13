@@ -374,6 +374,11 @@ function registerHelpers(handlebars: typeof Handlebars): void {
   handlebars.registerHelper('or', (...args: unknown[]) =>
     args.filter((value) => !isHandlebarsOptions(value)).some(Boolean),
   );
+  handlebars.registerHelper('isJavaBaseImport', (value: unknown) => isJavaBaseImport(value));
+  handlebars.registerHelper('hasJavaBaseImport', (value: unknown) => {
+    const imports = Array.isArray(value) ? value : [value];
+    return imports.some((entry) => isJavaBaseImport(entry));
+  });
   handlebars.registerHelper('json', (value: unknown) => {
     const serialized = JSON.stringify(value, null, 2) ?? 'undefined';
     return new Handlebars.SafeString(serialized);
@@ -391,6 +396,32 @@ function pluralizeHelper(args: unknown[]): string {
 function isHandlebarsOptions(value: unknown): boolean {
   return typeof value === 'object' && value !== null && 'hash' in value && 'data' in value;
 }
+
+/**
+ * Whether a Java import is supplied by `java.base`, so a Java 25 template can
+ * rely on `import module java.base` instead of repeating it. Packages outside
+ * java.base stay explicit, including the java.net.http and java.util.logging
+ * modules that share a prefix with java.base packages.
+ */
+function isJavaBaseImport(value: unknown): boolean {
+  const name = String(value ?? '');
+  if (name.startsWith('java.net.http.') || name.startsWith('java.util.logging.')) {
+    return false;
+  }
+  return JAVA_BASE_PACKAGE_PREFIXES.some((prefix) => name.startsWith(prefix));
+}
+
+const JAVA_BASE_PACKAGE_PREFIXES = [
+  'java.io.',
+  'java.lang.',
+  'java.math.',
+  'java.net.',
+  'java.nio.',
+  'java.security.',
+  'java.text.',
+  'java.time.',
+  'java.util.',
+];
 
 function pluralizeWord(word: string): string {
   const irregular: Record<string, string> = {

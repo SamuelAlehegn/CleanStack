@@ -286,8 +286,8 @@ It requires:
 - Up to ten minutes on a cold machine
 
 The test is skipped during `npm test` unless `CLEANSTACK_E2E=1` is set or the
-script is run through `npm run test:e2e`. It is not part of the standard CI
-matrix because of the external toolchain and network requirements.
+script is run through `npm run test:e2e`. CI runs it in the dedicated `e2e` job,
+which caches the Maven wrapper distribution and local repository between runs.
 
 ## Studio development
 
