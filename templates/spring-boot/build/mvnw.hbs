@@ -26,6 +26,7 @@
 #   JAVA_HOME - location of a JDK home dir, required when download maven via java source
 #   MVNW_REPOURL - repo url base for downloading maven distribution
 #   MVNW_USERNAME/MVNW_PASSWORD - user and password for downloading maven
+#   MVNW_DOWNLOAD_ATTEMPTS - number of download attempts before failing (default 3)
 #   MVNW_VERBOSE - true: enable verbose log; debug: trace the mvnw script; others: silence the output
 # ----------------------------------------------------------------------------
 
@@ -95,6 +96,32 @@ verbose() { :; }
 die() {
   printf %s\\n "$1" >&2
   exit 1
+}
+
+# Retry a download a few times so a transient network or proxy failure does not
+# abort the build. MVNW_DOWNLOAD_ATTEMPTS overrides the default of three tries.
+download_with_retries() {
+  attempts="${MVNW_DOWNLOAD_ATTEMPTS:-3}"
+  case "$attempts" in
+  '' | *[!0-9]*) attempts=3 ;;
+  esac
+  [ "$attempts" -ge 1 ] || attempts=1
+
+  attempt=1
+  while [ "$attempt" -le "$attempts" ]; do
+    if "$@"; then
+      return 0
+    fi
+    if [ "$attempt" -ge "$attempts" ]; then
+      return 1
+    fi
+    retry_delay=$((attempt * 2))
+    printf %s\\n "Download failed (attempt $attempt of $attempts); retrying in ${retry_delay}s ..." >&2
+    sleep "$retry_delay"
+    attempt=$((attempt + 1))
+  done
+
+  return 1
 }
 
 trim() {
@@ -193,10 +220,10 @@ esac
 
 if [ -z "${MVNW_USERNAME-}" ] && command -v wget >/dev/null; then
   verbose "Found wget ... using wget"
-  wget ${__MVNW_QUIET_WGET:+"$__MVNW_QUIET_WGET"} "$distributionUrl" -O "$TMP_DOWNLOAD_DIR/$distributionUrlName" || die "wget: Failed to fetch $distributionUrl"
+  download_with_retries wget ${__MVNW_QUIET_WGET:+"$__MVNW_QUIET_WGET"} "$distributionUrl" -O "$TMP_DOWNLOAD_DIR/$distributionUrlName" || die "wget: Failed to fetch $distributionUrl"
 elif [ -z "${MVNW_USERNAME-}" ] && command -v curl >/dev/null; then
   verbose "Found curl ... using curl"
-  curl ${__MVNW_QUIET_CURL:+"$__MVNW_QUIET_CURL"} -f -L -o "$TMP_DOWNLOAD_DIR/$distributionUrlName" "$distributionUrl" || die "curl: Failed to fetch $distributionUrl"
+  download_with_retries curl ${__MVNW_QUIET_CURL:+"$__MVNW_QUIET_CURL"} -f -L -o "$TMP_DOWNLOAD_DIR/$distributionUrlName" "$distributionUrl" || die "curl: Failed to fetch $distributionUrl"
 elif set_java_home; then
   verbose "Falling back to use Java to download"
   javaSource="$TMP_DOWNLOAD_DIR/Downloader.java"
@@ -219,7 +246,7 @@ elif set_java_home; then
   verbose " - Compiling Downloader.java ..."
   "$(native_path "$JAVACCMD")" "$(native_path "$javaSource")" || die "Failed to compile Downloader.java"
   verbose " - Running Downloader.java ..."
-  "$(native_path "$JAVACMD")" -cp "$(native_path "$TMP_DOWNLOAD_DIR")" Downloader "$distributionUrl" "$(native_path "$targetZip")"
+  download_with_retries "$(native_path "$JAVACMD")" -cp "$(native_path "$TMP_DOWNLOAD_DIR")" Downloader "$distributionUrl" "$(native_path "$targetZip")" || die "java: Failed to fetch $distributionUrl"
 fi
 
 # If specified, validate the SHA-256 sum of the Maven distribution zip file
