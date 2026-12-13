@@ -1,0 +1,25 @@
+{
+  "version": 1,
+  "config": {
+    "name": "sample-app",
+    "packageName": "com.acme.shop",
+    "entities": [],
+    "versions": {
+      "java": 21,
+      "springBoot": "4.1",
+      "angular": 22
+    },
+    "options": {
+      "backend": true,
+      "frontend": true,
+      "database": "h2",
+      "auth": "none",
+      "buildTool": "maven",
+      "docker": true,
+      "migrationTool": "flyway",
+      "seed": false,
+      "dryRun": false,
+      "outputDir": "."
+    }
+  }
+}
