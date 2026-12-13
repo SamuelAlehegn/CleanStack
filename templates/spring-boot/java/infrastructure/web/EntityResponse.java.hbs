@@ -1,6 +1,16 @@
 package {{project.packageName}}.web.dto;
 
-{{#each entity.responseImports}}import {{this}};
+{{#if toolchain.java.features.moduleImportDeclarations}}
+import module java.base;
+
+{{/if}}
+{{#each entity.responseImports}}
+{{#if @root.toolchain.java.features.moduleImportDeclarations}}
+{{#unless (isJavaBaseImport this)}}import {{this}};
+{{/unless}}
+{{else}}
+import {{this}};
+{{/if}}
 {{/each}}
 
 /** HTTP representation of a {{entity.className}}. */
