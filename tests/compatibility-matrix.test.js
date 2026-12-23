@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
 import test from 'node:test';
 import {
   ANGULAR_VERSIONS,
@@ -277,6 +278,36 @@ test('keeps defaults, keywords, and support levels internally consistent', () =>
   ]) {
     assert.ok(['default', 'supported', 'legacy'].includes(release.support));
   }
+});
+
+test('keeps the version testing documentation aligned with the matrix', async () => {
+  const document = await readFile(new URL('../docs/version-testing.md', import.meta.url), 'utf8');
+  const supportedRows = new Map(
+    [...document.matchAll(/^\| *(Java|Spring Boot|Angular) *\| *([^|]+?) *\|$/gm)].map((match) => [
+      match[1],
+      match[2].split(',').map((value) => value.trim()),
+    ]),
+  );
+
+  assert.deepEqual(
+    supportedRows.get('Java'),
+    JAVA_VERSIONS.map(String),
+    'documented Java versions',
+  );
+  assert.deepEqual(
+    supportedRows.get('Spring Boot'),
+    [...SPRING_BOOT_LINES],
+    'documented Spring Boot lines',
+  );
+  assert.deepEqual(
+    supportedRows.get('Angular'),
+    ANGULAR_VERSIONS.map(String),
+    'documented Angular majors',
+  );
+
+  // The documentation must keep explaining why the originally requested
+  // Spring Boot 3.4 + Angular 19 combination is not a snapshot case.
+  assert.match(document, /Spring Boot 3\.4 and Angular 19 are intentionally not supported/);
 });
 
 function joinAlternatives(values) {
