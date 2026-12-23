@@ -31,6 +31,10 @@ export const SILENT_LOGGER = Object.freeze({
 export const SAMPLE_PROJECT_NAME = 'sample-app';
 export const SAMPLE_PACKAGE_NAME = 'com.acme.shop';
 
+const UPDATE_SNAPSHOTS_HINT =
+  'Run "npm run build", then "UPDATE_VERSION_SNAPSHOTS=1 node --test tests/version-snapshot.test.js" ' +
+  '(see docs/version-testing.md for the PowerShell equivalent).';
+
 /** Every supported backend row crossed with every supported Angular major. */
 export function allSupportedCombinations() {
   const angularMajors = COMPATIBILITY_MATRIX.angular.map((release) => release.major);
@@ -453,7 +457,7 @@ export async function assertProjectSnapshot(caseName, snapshot) {
       if (error?.code === 'ENOENT') {
         assert.fail(
           `Missing golden file ${path.relative(REPOSITORY_ROOT, expectedPath)}. ` +
-            'Run UPDATE_VERSION_SNAPSHOTS=1 npm run build && node --test tests/version-snapshot.test.js to create it.',
+            UPDATE_SNAPSHOTS_HINT,
         );
       }
       throw error;
@@ -473,7 +477,7 @@ export async function assertProjectSnapshot(caseName, snapshot) {
     if (error?.code === 'ENOENT') {
       assert.fail(
         `Missing golden file ${path.relative(REPOSITORY_ROOT, expectedTreePath)}. ` +
-          'Run UPDATE_VERSION_SNAPSHOTS=1 npm run build && node --test tests/version-snapshot.test.js to create it.',
+          UPDATE_SNAPSHOTS_HINT,
       );
     }
     throw error;
@@ -482,6 +486,16 @@ export async function assertProjectSnapshot(caseName, snapshot) {
     snapshot.tree,
     expectedTree.split(/\r?\n/).filter(Boolean),
     `Project file tree drift for ${caseName}.`,
+  );
+
+  // Catch stale fixture files left behind after a snapshot's captured file
+  // list was narrowed. The generated tree check above only covers output.
+  const fixtureFiles = await listProjectFiles(path.join(caseRoot, 'files'));
+  assert.deepEqual(
+    fixtureFiles,
+    Object.keys(snapshot.files).sort(),
+    `Golden fixture files for ${caseName} do not match the captured file list. ` +
+      UPDATE_SNAPSHOTS_HINT,
   );
 }
 
