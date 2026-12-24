@@ -14,7 +14,12 @@ import {
 import { resolveProjectConfig, writeProjectMetadata } from '../core/project-metadata.js';
 import { locateGeneratedProject, type GeneratedProject } from '../core/project.js';
 import { loadCommandExtensions } from './extensions.js';
-import { renderManifest, templateContext, type ManifestEntry } from '../templates/manifest.js';
+import {
+  renderManifest,
+  templateContext,
+  type ManifestEntry,
+  type RenderManifestOptions,
+} from '../templates/manifest.js';
 import { TemplateEngine } from '../templates/template-engine.js';
 import { FileSystemService, type FileSystemLogger } from '../utils/file-system.js';
 import type { Logger } from '../utils/logger.js';
@@ -24,6 +29,16 @@ import { conflictingFiles, reportGeneratedFiles } from './file-report.js';
 export interface RegenerateCommandOptions {
   cwd?: string;
   logger: Logger;
+  /**
+   * Target configuration supplied by controlled workflows such as `upgrade`.
+   * When omitted, the project configuration is resolved normally.
+   */
+  configOverride?: ProjectConfig;
+  /**
+   * Previous configuration used by `upgrade` to detect files that still match
+   * their old generated output, allowing safe replacement without `--force`.
+   */
+  previousConfig?: ProjectConfig;
 }
 
 interface RegenerateCommandArguments {
@@ -67,7 +82,8 @@ export async function runRegenerateCommand(
   const cwd = path.resolve(options.cwd ?? process.cwd());
   const project = await locateGeneratedProject({ cwd });
   await loadCommandExtensions({ cwd, projectRoot: project.rootDir, logger: options.logger });
-  const baseConfig = await resolveProjectConfig(project, { cwd });
+  const resolvedConfig = options.configOverride ?? (await resolveProjectConfig(project, { cwd }));
+  const baseConfig = resolvedConfig;
   const config = await withDiscoveredEntities(project, baseConfig, cwd);
   const models = buildEntityModels(config.entities);
 
@@ -122,6 +138,17 @@ export async function runRegenerateCommand(
     projectRoot: project.workspaceRoot,
     versions: config.versions,
   });
+  const previousConfig =
+    options.previousConfig === undefined
+      ? undefined
+      : { ...options.previousConfig, entities: config.entities };
+  const previousEngine =
+    previousConfig === undefined
+      ? undefined
+      : new TemplateEngine({
+          projectRoot: project.workspaceRoot,
+          versions: previousConfig.versions,
+        });
   const filesystemLogger: FileSystemLogger = {
     log: (action) =>
       options.logger.debug(`[filesystem] ${action.operation} ${action.path}: ${action.status}`),
@@ -141,6 +168,20 @@ export async function runRegenerateCommand(
     config,
     filesystemLogger,
   );
+  const previousOptions = (
+    previousProject: ProjectConfig,
+  ): Pick<RenderManifestOptions, 'previous'> =>
+    previousConfig === undefined || previousEngine === undefined
+      ? {}
+      : {
+          previous: {
+            engine: previousEngine,
+            context: templateContext(
+              { ...previousConfig, name: previousProject.name },
+              migrationVersions,
+            ),
+          },
+        };
   // Validate relation ordering before writing the skeleton so a cycle fails
   // without leaving a partially regenerated project behind.
   const orderedEntities =
@@ -160,7 +201,7 @@ export async function runRegenerateCommand(
       engine,
       backendFileSystem,
       filesystemLogger,
-      { filter, force: parsed.force, onFile },
+      { filter, force: parsed.force, onFile, ...previousOptions(backendProject) },
     );
     if (parsed.target === 'all') {
       for (const entity of orderedEntities) {
@@ -179,16 +220,14 @@ export async function runRegenerateCommand(
   }
 
   if (generateFrontend && project.frontend) {
+    const frontendProject = {
+      ...config,
+      name: path.basename(project.frontend.directory),
+    };
     await renderManifest(
       'angular',
-      { ...config, name: path.basename(project.frontend.directory) },
-      templateContext(
-        {
-          ...config,
-          name: path.basename(project.frontend.directory),
-        },
-        migrationVersions,
-      ),
+      frontendProject,
+      templateContext(frontendProject, migrationVersions),
       engine,
       new FileSystemService({
         rootDir: project.frontend.directory,
@@ -196,7 +235,7 @@ export async function runRegenerateCommand(
         dryRun: parsed.dryRun,
       }),
       filesystemLogger,
-      { filter, force: parsed.force, onFile },
+      { filter, force: parsed.force, onFile, ...previousOptions(frontendProject) },
     );
   }
 
@@ -216,7 +255,7 @@ export async function runRegenerateCommand(
         dryRun: parsed.dryRun,
       }),
       filesystemLogger,
-      { force: parsed.force, onFile },
+      { force: parsed.force, onFile, ...previousOptions(config) },
     );
   }
 

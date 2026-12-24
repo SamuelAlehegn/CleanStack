@@ -39,6 +39,12 @@ export interface WriteGeneratedFileOptions {
   force?: boolean;
   /** Compute the outcome without writing anything. */
   dryRun?: boolean;
+  /**
+   * Contents previously generated for this path. When the existing file still
+   * matches it exactly, the new template can replace the file even if it has
+   * no protected regions.
+   */
+  previousSource?: string;
   /** Overrides the manager default for conflicts in this file. */
   strategy?: ProtectedRegionMergeStrategy;
   /** Per-region strategy overrides. */
@@ -101,6 +107,31 @@ export async function writeGeneratedFile(
     return {
       path: relativePath,
       status: 'overwritten',
+      ...(language === undefined ? {} : { language }),
+      decisions: prepared.decisions,
+      conflicts: prepared.conflicts,
+      warnings: prepared.warnings,
+    };
+  }
+
+  // Toolchain upgrades can safely replace a generated file that has not been
+  // edited since the previous render, even when it has no protected regions.
+  if (
+    options.previousSource !== undefined &&
+    normalizeFileContents(relativePath, existingSource) ===
+      normalizeFileContents(relativePath, options.previousSource)
+  ) {
+    const prepared =
+      language === undefined
+        ? plainSource(destinationSource)
+        : prepareGeneratedSource(manager, destinationSource, language);
+    if (prepared.content === existingSource) return unchanged(relativePath);
+    if (!options.dryRun) {
+      await output.writeFile(relativePath, prepared.content, { overwrite: true });
+    }
+    return {
+      path: relativePath,
+      status: 'updated',
       ...(language === undefined ? {} : { language }),
       decisions: prepared.decisions,
       conflicts: prepared.conflicts,
