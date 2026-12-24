@@ -11,6 +11,7 @@ export interface CliHandlers {
   newCommand(args: string[], context: CliCommandContext): Promise<void>;
   entityCommand(args: string[], context: CliCommandContext): Promise<void>;
   regenerateCommand(args: string[], context: CliCommandContext): Promise<void>;
+  upgradeCommand(args: string[], context: CliCommandContext): Promise<void>;
   openapiCommand(args: string[], context: CliCommandContext): Promise<void>;
   templatesCommand(args: string[], context: CliCommandContext): Promise<void>;
   configCommand(args: string[], context: CliCommandContext): Promise<void>;
@@ -53,6 +54,10 @@ const defaultHandlers: CliHandlers = {
   async regenerateCommand(args, context) {
     const { runRegenerateCommand } = await import('./regenerate.js');
     return runRegenerateCommand(args, context);
+  },
+  async upgradeCommand(args, context) {
+    const { runUpgradeCommand } = await import('./upgrade.js');
+    return runUpgradeCommand(args, context);
   },
   async openapiCommand(args, context) {
     const { runOpenApiCommand } = await import('./openapi.js');
@@ -153,6 +158,10 @@ export function createProgram(options: CreateProgramOptions): Command {
     .alias('r')
     .description('Re-generate project files while preserving protected regions')
     .action((args: string[]) => handlers.regenerateCommand(args, context));
+
+  leaf(program, 'upgrade')
+    .description('Upgrade project toolchain versions and re-generate affected files')
+    .action((args: string[]) => handlers.upgradeCommand(args, context));
 
   leaf(program, 'openapi')
     .alias('api')
