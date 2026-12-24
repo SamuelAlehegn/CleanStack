@@ -664,6 +664,23 @@ cleanstack regenerate --all --dry-run
 cleanstack regenerate --all
 ```
 
+## Upgrade toolchain versions
+
+`upgrade` detects the versions stored for the project, shows the requested
+changes and potential breaking changes, updates the project configuration, and
+re-renders generated files while preserving protected regions:
+
+```sh
+cleanstack upgrade --java 25 --spring-boot 4.1 --angular 22 --dry-run
+cleanstack upgrade --java 25 --spring-boot 4.1 --angular 22
+```
+
+Java, Spring Boot, and Angular flags are all optional; omitted dimensions keep
+their current version. `latest` and `lts` keywords resolve through the support
+matrix. Generated files that still match their previous template output are
+updated safely, while files edited outside protected regions are reported and
+preserved. Incompatible combinations are rejected before any file is written.
+
 ## AI coding agents
 
 Generated projects include an agent documentation layer: `AGENTS.md` at the

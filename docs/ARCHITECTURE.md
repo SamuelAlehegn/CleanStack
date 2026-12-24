@@ -84,6 +84,7 @@ from anywhere in `argv`, builds a `Logger`, and creates the commander program.
 | `new`                               | `runNewCommand`        |
 | `entity`, `generate entity`, `g e`  | `runEntityCommand`     |
 | `regenerate`, `r`                   | `runRegenerateCommand` |
+| `upgrade`                           | `runUpgradeCommand`    |
 | `openapi`, `api`                    | `runOpenApiCommand`    |
 | `templates list\|init\|diff\|reset` | `runTemplatesCommand`  |
 | `config [show\|path\|validate]`     | `runConfigCommand`     |
@@ -159,6 +160,18 @@ generated project's own `.cleanstack` directory does not exist yet.
    not get renamed.
 6. Report created/updated/unchanged/preserved/conflict outcomes and stop on
    unresolved conflicts.
+
+### `upgrade`
+
+1. Locate the project and resolve the current versions from metadata,
+   configuration, or inference.
+2. Resolve optional `--java`, `--spring-boot`, and `--angular` targets, validate
+   the complete toolchain, and print a summary plus breaking-change warnings.
+3. Regenerate with the target configuration via the `regenerate --all` path,
+   including previous-template matching for plain generated files. Metadata is
+   only written after regeneration succeeds without protected-region conflicts.
+4. Update a project-local JSON or YAML configuration file's `versions` block
+   when one exists, or warn when the file cannot be edited safely.
 
 ### `openapi`
 
