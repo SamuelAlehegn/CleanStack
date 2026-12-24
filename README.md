@@ -33,17 +33,39 @@ generated abstraction layer to learn.
 
 ## Requirements
 
-| Tool              | Version                                                       |
-| ----------------- | ------------------------------------------------------------- |
-| Node.js           | 22 or later for the generator                                 |
-| npm               | Bundled with Node.js 22 or later                              |
-| JDK               | 21 or later for generated Spring Boot projects                |
-| Maven or Gradle   | Maven 3.9+ or Gradle 8.14+, matching the generated project    |
-| Angular Node.js   | `^22.22.3`, `^24.15.0`, or `^26.0.0` for the generated app    |
-| openapi-generator | Java 11+ when generating API clients (run locally or via npx) |
+| Tool              | Version                                                                                               |
+| ----------------- | ----------------------------------------------------------------------------------------------------- |
+| Node.js           | 22 or later for the generator                                                                         |
+| npm               | Bundled with Node.js 22 or later                                                                      |
+| JDK               | Selected Java target (17, 21, or 25; default 21) for generated projects                               |
+| Maven or Gradle   | Maven 3.9+ or Gradle 8.14+, matching the generated project                                            |
+| Angular Node.js   | Engine range declared by the selected Angular major (`^22.22.3`, `^24.15.0`, or `^26.0.0` by default) |
+| openapi-generator | Java 11+ when generating API clients (run locally or via npx)                                         |
 
 Run `cleanstack doctor` to check the tools on the current machine and get
 suggested fixes for anything missing.
+
+## Supported Versions
+
+CleanStack generates projects across a curated, validated version matrix:
+
+| Runtime     | Supported values | Default |
+| ----------- | ---------------- | ------- |
+| Java        | 17, 21, 25       | 21      |
+| Spring Boot | 3.5, 4.0, 4.1    | 4.1     |
+| Angular     | 20, 21, 22       | 22      |
+
+Java and Spring Boot must form a supported pair: Java 17 works only with Spring
+Boot 3.5, Java 25 works with Boot 4.0 or 4.1, and Java 21 works with all three.
+Every Angular major combines with every supported backend pair.
+
+Select versions with `--java`, `--spring-boot`, and `--angular` on
+`cleanstack new`, a `versions` block in configuration, or the corresponding
+`CLEANSTACK_JAVA`, `CLEANSTACK_SPRING_BOOT`, and `CLEANSTACK_ANGULAR` environment
+variables. Use `latest` for the newest supported stack or `lts` for the
+conservative previous-line profile (Java 21 + Spring Boot 4.0 + Angular 21).
+See [Supported versions](docs/VERSIONS.md) for the full matrix, recommendations,
+matrix maintenance, and migration guidance.
 
 ## Quick start
 
@@ -270,6 +292,7 @@ built bundle and demo data without accessing project files.
 | Document                                          | Contents                                                                        |
 | ------------------------------------------------- | ------------------------------------------------------------------------------- |
 | [User guide](docs/GUIDE.md)                       | Installation, project creation, entities, regeneration, Studio, troubleshooting |
+| [Supported versions](docs/VERSIONS.md)            | Version matrix, selection, recommendations, matrix updates, migration notes     |
 | [Architecture](docs/ARCHITECTURE.md)              | Generator modules, pipelines, template engine, generated application design     |
 | [Templates](docs/TEMPLATES.md)                    | Template catalog, context variables, helpers, manifests, overrides              |
 | [Entity descriptors](docs/entity-descriptor.md)   | YAML format, field types, validations, relations                                |
