@@ -134,6 +134,33 @@ test('list marks overridden templates and override-only files', async () => {
   }
 });
 
+test('list reports the active version overlay for the selected toolchain', async () => {
+  const { root, workspace } = await createWorkspace();
+  try {
+    await writeFileAt(
+      workspace,
+      'cleanstack.config.json',
+      JSON.stringify({
+        name: 'demo',
+        versions: { java: 17, springBoot: '3.5', angular: 20 },
+      }),
+    );
+    await writeFileAt(
+      workspace,
+      '.cleanstack/templates/spring-boot/versions/spring-boot-3.5/root/README.md.hbs',
+      '# versioned README',
+    );
+
+    const logger = recordingLogger();
+    await runTemplatesCommand(['list', 'spring-boot'], { cwd: workspace, logger });
+    const output = logger.messages.join('\n');
+
+    assert.match(output, /spring-boot\/root\/README\.md\.hbs=project \(spring-boot-3\.5\)/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test('list rejects unknown pack names', async () => {
   const { root, workspace } = await createWorkspace();
   try {

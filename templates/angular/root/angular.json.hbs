@@ -69,6 +69,16 @@
             }
           },
           "defaultConfiguration": "development"
+        },
+        "test": {
+{{#if (eq toolchain.angular.testRunner "karma")}}
+          "builder": "@angular/build:karma",
+          "options": {
+            "tsConfig": "tsconfig.spec.json"
+          }
+{{else}}
+          "builder": "@angular/build:unit-test"
+{{/if}}
         }
       }
     }

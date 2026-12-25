@@ -1,6 +1,7 @@
 dist/
 node_modules/
 templates/
+tests/fixtures/version-golden/
 LICENSE
 CHANGELOG.md
 web/dist/

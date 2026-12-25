@@ -1,6 +1,17 @@
 package {{project.packageName}}.web.dto;
 
-{{#each entity.requestImports}}import {{this}};
+{{#if toolchain.java.features.moduleImportDeclarations}}
+{{#if (hasJavaBaseImport entity.requestImports)}}import module java.base;
+
+{{/if}}
+{{/if}}
+{{#each entity.requestImports}}
+{{#if @root.toolchain.java.features.moduleImportDeclarations}}
+{{#unless (isJavaBaseImport this)}}import {{this}};
+{{/unless}}
+{{else}}
+import {{this}};
+{{/if}}
 {{/each}}
 
 /** Validated HTTP input for creating or replacing a {{entity.className}}. */
