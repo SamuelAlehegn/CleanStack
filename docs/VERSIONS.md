@@ -333,10 +333,32 @@ them.
 
 ## Migrating an existing project to newer versions
 
-CleanStack does not currently provide an automatic upgrade command. A generated
-project stores concrete versions in `.cleanstack/project.json`, and
-`cleanstack regenerate` uses those stored values. To move an existing project,
-update the metadata deliberately and review the regenerated output.
+Use the helper command for supported migrations:
+
+```sh
+cleanstack upgrade --java 21 --spring-boot 4.1 --angular 22 --dry-run
+cleanstack upgrade --java 21 --spring-boot 4.1 --angular 22
+```
+
+`upgrade` reads the current toolchain from `.cleanstack/project.json` (falling
+back to configuration or inference), validates the requested target toolchain,
+and prints a summary with warnings about breaking changes. It then updates the
+stored versions, regenerates the project and known entities while merging
+protected regions, and keeps existing Flyway/Liquibase migration numbers. Plain
+files that still exactly match their previously generated content are refreshed;
+files with manual edits outside protected regions are preserved and reported.
+A project-local `cleanstack.config.*` file with a `versions` block is updated
+when it is safe to do so. Use `--dry-run` to preview the changes.
+
+`--java`, `--spring-boot`, and `--angular` are optional; omitted values keep
+their current version. `latest` and `lts` keywords are accepted and resolved to
+concrete versions before files are written.
+
+### Manual alternative
+
+A generated project stores concrete versions in `.cleanstack/project.json`, and
+`cleanstack regenerate` uses those stored values. To move an existing project
+manually, update the metadata deliberately and review the regenerated output.
 
 ### Safe migration workflow
 

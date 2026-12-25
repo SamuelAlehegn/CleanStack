@@ -193,6 +193,7 @@ follow-up code that matches the generated conventions and survives
 | `cleanstack g e <name>`             | Short alias for `cleanstack entity`                        |
 | `cleanstack regenerate`             | Re-render project files while preserving protected regions |
 | `cleanstack regenerate --all`       | Re-render the skeleton and every known entity              |
+| `cleanstack upgrade`                | Upgrade toolchain versions and re-render affected files    |
 | `cleanstack openapi [spec]`         | Generate Angular and optionally Spring API artifacts       |
 | `cleanstack api [spec]`             | Alias for `cleanstack openapi`                             |
 | `cleanstack templates ...`          | List, copy, diff, and reset template overrides             |

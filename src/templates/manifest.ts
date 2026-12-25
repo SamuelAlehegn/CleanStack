@@ -42,6 +42,15 @@ export interface RenderManifestOptions {
   filter?: (entry: ManifestEntry) => boolean;
   /** Replace existing files completely, including protected regions. */
   force?: boolean;
+  /**
+   * Previous render context for safe upgrades. When an existing file still
+   * matches the previous template output, the new output may replace it even
+   * when it contains no protected regions; edited files remain preserved.
+   */
+  previous?: {
+    engine: TemplateEngine;
+    context: Record<string, unknown>;
+  };
   /** Called once per planned file with the merge outcome, in manifest order. */
   onFile?: (result: GeneratedFileResult) => void;
   /**
@@ -249,9 +258,13 @@ export async function renderManifest(
     async (entries) => {
       for (const { item, index } of entries) {
         const contents = await engine.render(`${templateSet}/${item.entry.template}`, item.context);
+        const previousSource = options.previous
+          ? await renderPreviousSource(options.previous, templateSet, item)
+          : undefined;
         const result = await writeGeneratedFile(output, item.destination, contents, {
           force: options.force ?? false,
           dryRun: output.dryRun,
+          ...(previousSource === undefined ? {} : { previousSource }),
         });
         results[index] = result;
 
@@ -285,6 +298,24 @@ export async function renderManifest(
 }
 
 const DEFAULT_WRITE_CONCURRENCY = 8;
+
+async function renderPreviousSource(
+  previous: NonNullable<RenderManifestOptions['previous']>,
+  templateSet: string,
+  item: ManifestPlanItem,
+): Promise<string | undefined> {
+  const previousContext =
+    item.context.entity === undefined
+      ? previous.context
+      : { ...previous.context, entity: item.context.entity };
+  try {
+    return await previous.engine.render(`${templateSet}/${item.entry.template}`, previousContext);
+  } catch {
+    // A template may only exist in the newer generator version. In that case
+    // the existing file is handled through the normal protected-region rules.
+    return undefined;
+  }
+}
 
 function normalizeConcurrency(value: number | undefined): number {
   if (value === undefined || !Number.isFinite(value)) return DEFAULT_WRITE_CONCURRENCY;
