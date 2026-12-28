@@ -1,5 +1,48 @@
 # Changelog
 
+## 0.2.0
+
+### Minor Changes
+
+- d2ea279: Generate Java 17/21/25-aware build files and language-level output.
+  
+  Maven and Gradle builds now pin the compiler `release`, encoding, parameter
+  names, and JDK-compatible compiler tooling. Java 21+ output uses a sealed
+  greeting hierarchy with a pattern switch and enables virtual threads, while
+  Java 25 adds a module import and updates Docker images to the selected JDK.
+- 90e8516: Generate entity code with the project's selected Java, Spring Boot, and Angular
+  versions.
+  
+  `cleanstack entity` and `cleanstack regenerate` now read the toolchain stored in
+  `.cleanstack/project.json`, apply versioned templates and partials, and keep
+  protected regions intact when the toolchain changes. Java 25 entity artifacts
+  use the module import instead of repeating `java.base` imports.
+- 7c174ba: Add `cleanstack upgrade` for changing a generated project's Java, Spring Boot,
+  and Angular versions.
+  
+  The command detects current versions, previews the changes and breaking-change
+  warnings, updates project metadata and project-local configuration, and
+  regenerates affected files while preserving protected regions. Files that were
+  not edited since their previous render can be refreshed without `--force`, while
+  manual edits outside protected regions are preserved and reported. Use
+  `--dry-run` to preview the upgrade without writing files.
+
+### Patch Changes
+
+- 733d94b: Retry transient Maven wrapper downloads.
+  
+  Generated `mvnw` and `mvnw.cmd` scripts now retry a failed Maven distribution
+  download up to three times before reporting an error. Set
+  `MVNW_DOWNLOAD_ATTEMPTS` to change the number of attempts. CI also caches the
+  Maven wrapper distribution and local repository so reruns do not repeat the
+  download.
+- 3184ad1: Fix CleanStack Studio demo data to include the current migration and seed
+  defaults.
+  
+  The bundled static demo now supplies `migrationTool`, `seed`, and `seedData`
+  fields for its sample projects and entities, matching the current configuration
+  schema.
+
 ## 0.1.1
 
 ### Patch Changes
