@@ -45,6 +45,9 @@ jobs:
       - name: Lint
         run: npm run lint
 
+      - name: Type-check Studio
+        run: npm run ui:check
+
       # `npm test` builds before running the test suite.
       - name: Build and test
         run: npm test
