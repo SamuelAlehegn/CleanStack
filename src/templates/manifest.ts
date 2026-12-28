@@ -4,6 +4,11 @@ import { fileURLToPath } from 'node:url';
 import { buildEntityModels, type EntityModel } from '../core/entity-model.js';
 import type { ProjectConfig } from '../core/config.js';
 import {
+  DEFAULT_VERSION_CONFIG,
+  buildToolchainContext,
+  type VersionConfig,
+} from '../core/versions.js';
+import {
   writeGeneratedFile,
   type GeneratedFileResult,
 } from '../core/generated-file.js';
@@ -37,6 +42,15 @@ export interface RenderManifestOptions {
   filter?: (entry: ManifestEntry) => boolean;
   /** Replace existing files completely, including protected regions. */
   force?: boolean;
+  /**
+   * Previous render context for safe upgrades. When an existing file still
+   * matches the previous template output, the new output may replace it even
+   * when it contains no protected regions; edited files remain preserved.
+   */
+  previous?: {
+    engine: TemplateEngine;
+    context: Record<string, unknown>;
+  };
   /** Called once per planned file with the merge outcome, in manifest order. */
   onFile?: (result: GeneratedFileResult) => void;
   /**
@@ -81,18 +95,22 @@ export function templateContext(
   migrationVersionOverrides?: ReadonlyMap<string, number>,
 ): Record<string, unknown> {
   const models = buildEntityModels(project.entities);
-  const versions = migrationVersions(models);
+  const migrationNumbers = migrationVersions(models);
+  const versions: VersionConfig = project.versions ?? DEFAULT_VERSION_CONFIG;
+  const toolchain = buildToolchainContext(versions);
   const entities = models.map((entity) => ({
     ...entity,
     migrationVersion:
       migrationVersionOverrides?.get(entity.tableName.toLowerCase()) ??
       migrationVersionOverrides?.get(entity.name.toLowerCase()) ??
-      versions.get(entity.name.toLowerCase()) ??
+      migrationNumbers.get(entity.name.toLowerCase()) ??
       2,
   }));
   return {
-    project: { ...project, entities },
+    project: { ...project, versions },
     ...project,
+    versions,
+    toolchain,
     entities,
     ...templateAliases(project),
   } as unknown as Record<string, unknown>;
@@ -240,9 +258,13 @@ export async function renderManifest(
     async (entries) => {
       for (const { item, index } of entries) {
         const contents = await engine.render(`${templateSet}/${item.entry.template}`, item.context);
+        const previousSource = options.previous
+          ? await renderPreviousSource(options.previous, templateSet, item)
+          : undefined;
         const result = await writeGeneratedFile(output, item.destination, contents, {
           force: options.force ?? false,
           dryRun: output.dryRun,
+          ...(previousSource === undefined ? {} : { previousSource }),
         });
         results[index] = result;
 
@@ -276,6 +298,24 @@ export async function renderManifest(
 }
 
 const DEFAULT_WRITE_CONCURRENCY = 8;
+
+async function renderPreviousSource(
+  previous: NonNullable<RenderManifestOptions['previous']>,
+  templateSet: string,
+  item: ManifestPlanItem,
+): Promise<string | undefined> {
+  const previousContext =
+    item.context.entity === undefined
+      ? previous.context
+      : { ...previous.context, entity: item.context.entity };
+  try {
+    return await previous.engine.render(`${templateSet}/${item.entry.template}`, previousContext);
+  } catch {
+    // A template may only exist in the newer generator version. In that case
+    // the existing file is handled through the normal protected-region rules.
+    return undefined;
+  }
+}
 
 function normalizeConcurrency(value: number | undefined): number {
   if (value === undefined || !Number.isFinite(value)) return DEFAULT_WRITE_CONCURRENCY;
@@ -336,7 +376,15 @@ function matchesConditions(project: ProjectConfig, when: Record<string, unknown>
 }
 
 function getCondition(project: ProjectConfig, key: string): unknown {
-  return key in project.options
-    ? project.options[key as keyof ProjectConfig['options']]
-    : (project as unknown as Record<string, unknown>)[key];
+  if (key in project.options) {
+    return project.options[key as keyof ProjectConfig['options']];
+  }
+  // Support dotted conditions such as "versions.springBoot" without a second
+  // condition syntax. Plain keys keep their existing top-level behavior.
+  let value: unknown = project;
+  for (const segment of key.split('.')) {
+    if (typeof value !== 'object' || value === null) return undefined;
+    value = (value as Record<string, unknown>)[segment];
+  }
+  return value;
 }

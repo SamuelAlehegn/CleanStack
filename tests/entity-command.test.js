@@ -5,16 +5,18 @@ import path from 'node:path';
 import test from 'node:test';
 import { runEntityCommand } from '../dist/cli/entity.js';
 import { runNewCommand } from '../dist/cli/new.js';
+import { runRegenerateCommand } from '../dist/cli/regenerate.js';
 
 const logger = { debug() {}, info() {}, success() {}, warn() {} };
 
-async function generateProject(cwd, optionOverrides = {}) {
+async function generateProject(cwd, optionOverrides = {}, versions = undefined) {
   await writeFile(
     path.join(cwd, 'cleanstack.config.json'),
     JSON.stringify({
       name: 'demo',
       packageName: 'com.example',
       entities: [],
+      ...(versions === undefined ? {} : { versions }),
       options: {
         backend: true,
         frontend: true,
@@ -30,6 +32,38 @@ async function generateProject(cwd, optionOverrides = {}) {
   );
   await runNewCommand(['demo', '--yes', '--no-entities'], { cwd, logger });
   return path.join(cwd, 'demo');
+}
+
+async function writeProductDescriptor(projectRoot) {
+  await mkdir(path.join(projectRoot, 'entities'), { recursive: true });
+  await writeFile(
+    path.join(projectRoot, 'entities', 'Product.yaml'),
+    [
+      'name: Product',
+      'fields:',
+      '  - name: name',
+      '    type: String',
+      '    required: true',
+      '  - name: price',
+      '    type: BigDecimal',
+      '    required: true',
+      '',
+    ].join('\n'),
+  );
+}
+
+async function writeMetadataVersions(projectRoot, versions) {
+  const metadataPath = path.join(projectRoot, '.cleanstack', 'project.json');
+  const metadata = JSON.parse(await readFile(metadataPath, 'utf8'));
+  metadata.config.versions = versions;
+  await writeFile(metadataPath, `${JSON.stringify(metadata, null, 2)}\n`);
+}
+
+function addCustomRegionBody(contents, body) {
+  return contents.replace(
+    '    // </cleanstack:user-code>',
+    `    ${body}\n    // </cleanstack:user-code>`,
+  );
 }
 
 async function readProjectFile(projectRoot, relativePath) {
@@ -135,6 +169,75 @@ test('generates backend and frontend artifacts from an entities/ descriptor', as
 
     await runEntityCommand(['Product', '--force'], { cwd: projectRoot, logger });
     assert.doesNotMatch(await readProjectFile(projectRoot, servicePath), /customProductHook/);
+  } finally {
+    await rm(cwd, { recursive: true, force: true });
+  }
+});
+
+test('uses the project toolchain for entity generation and preserves regions across versions', async () => {
+  const cwd = await mkdtemp(path.join(os.tmpdir(), 'cleanstack-entity-versions-'));
+  try {
+    const projectRoot = await generateProject(
+      cwd,
+      {},
+      { java: 25, springBoot: '4.1', angular: 22 },
+    );
+    await writeProductDescriptor(projectRoot);
+
+    await runEntityCommand(['Product'], { cwd: projectRoot, logger });
+
+    const domainPath = 'demo-backend/src/main/java/com/example/domain/Product.java';
+    const servicePath = 'demo-backend/src/main/java/com/example/service/ProductService.java';
+
+    const domain25 = await readProjectFile(projectRoot, domainPath);
+    const service25 = await readProjectFile(projectRoot, servicePath);
+    for (const [file, contents] of [
+      [domainPath, domain25],
+      [servicePath, service25],
+    ]) {
+      assert.match(contents, /^import module java\.base;$/m, file);
+      assert.doesNotMatch(contents, /^import java\./m, file);
+    }
+
+    await writeFile(
+      path.join(projectRoot, domainPath),
+      addCustomRegionBody(domain25, 'public String javaVersionProbe() { return "kept"; }'),
+    );
+    await writeFile(
+      path.join(projectRoot, servicePath),
+      addCustomRegionBody(service25, 'public String javaVersionProbe() { return "kept"; }'),
+    );
+
+    // Switch the stored project toolchain; regeneration must follow it without
+    // touching the hand-written protected-region bodies.
+    await writeMetadataVersions(projectRoot, { java: 17, springBoot: '3.5', angular: 20 });
+    await runRegenerateCommand(['entity', 'Product', '--backend'], { cwd: projectRoot, logger });
+
+    const domain17 = await readProjectFile(projectRoot, domainPath);
+    const service17 = await readProjectFile(projectRoot, servicePath);
+    assert.doesNotMatch(domain17, /^import module /m);
+    assert.match(domain17, /^import java\.math\.BigDecimal;$/m);
+    assert.match(domain17, /^import java\.util\.UUID;$/m);
+    assert.match(domain17, /javaVersionProbe/);
+    assert.doesNotMatch(service17, /^import module /m);
+    assert.match(service17, /^import java\.util\.List;$/m);
+    assert.match(service17, /^import java\.util\.UUID;$/m);
+    assert.match(service17, /javaVersionProbe/);
+
+    // Moving back to Java 25 restores module imports and keeps the same regions.
+    await writeMetadataVersions(projectRoot, { java: 25, springBoot: '4.1', angular: 22 });
+    await runRegenerateCommand(['entity', 'Product', '--backend'], { cwd: projectRoot, logger });
+
+    const domain25Again = await readProjectFile(projectRoot, domainPath);
+    const service25Again = await readProjectFile(projectRoot, servicePath);
+    for (const [file, contents] of [
+      [domainPath, domain25Again],
+      [servicePath, service25Again],
+    ]) {
+      assert.match(contents, /^import module java\.base;$/m, file);
+      assert.doesNotMatch(contents, /^import java\./m, file);
+      assert.match(contents, /javaVersionProbe/, file);
+    }
   } finally {
     await rm(cwd, { recursive: true, force: true });
   }

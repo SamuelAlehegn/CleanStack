@@ -92,6 +92,55 @@ test('cleanstack new applies a project-level single-file override', async () => 
   }
 });
 
+test('cleanstack new applies versioned overlays and versioned partials for the selected toolchain', async () => {
+  const { root, workspace } = await createWorkspace();
+  try {
+    await writeFile(
+      path.join(workspace, 'cleanstack.config.json'),
+      JSON.stringify({
+        name: demoProject.name,
+        packageName: demoProject.packageName,
+        versions: { java: 17, springBoot: '3.5', angular: 20 },
+        entities: [],
+        options: {
+          ...demoProject.options,
+          frontend: true,
+        },
+      }),
+    );
+    await writeTemplate(
+      workspace,
+      '.cleanstack/templates/spring-boot/versions/spring-boot-3.5/root/README.md.hbs',
+      '# versioned backend README\n\n{{> versioned-stack}}\n',
+    );
+    await writeTemplate(
+      workspace,
+      '.cleanstack/templates/partials/versions/spring-boot-3.5/versioned-stack.hbs',
+      'Java {{toolchain.java.version}} on Spring Boot {{toolchain.springBoot.line}}\n',
+    );
+    await writeTemplate(
+      workspace,
+      '.cleanstack/templates/angular/versions/angular-20/root/README.md.hbs',
+      '# versioned Angular README\n',
+    );
+
+    await runNewCommand(['demo', '--yes', '--no-entities'], { cwd: workspace, logger });
+    const projectRoot = path.join(workspace, 'demo');
+
+    const backendReadme = await readFile(
+      path.join(projectRoot, 'demo-backend', 'README.md'),
+      'utf8',
+    );
+    assert.match(backendReadme, /# versioned backend README/);
+    assert.match(backendReadme, /Java 17 on Spring Boot 3\.5/);
+
+    const frontendReadme = await readFile(path.join(projectRoot, 'demo-ui', 'README.md'), 'utf8');
+    assert.match(frontendReadme, /# versioned Angular README/);
+  } finally {
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
 test('cleanstack entity applies a user-level single-file override', async () => {
   const { root, workspace } = await createWorkspace();
   const previousHome = process.env.HOME;
@@ -135,6 +184,87 @@ test('cleanstack entity applies a user-level single-file override', async () => 
     else process.env.HOME = previousHome;
     if (previousUserProfile === undefined) delete process.env.USERPROFILE;
     else process.env.USERPROFILE = previousUserProfile;
+    await rm(root, { recursive: true, force: true });
+  }
+});
+
+test('cleanstack entity applies versioned overlays and partials from the stored toolchain', async () => {
+  const { root, workspace } = await createWorkspace();
+  try {
+    await writeFile(
+      path.join(workspace, 'cleanstack.config.json'),
+      JSON.stringify({
+        name: demoProject.name,
+        packageName: demoProject.packageName,
+        versions: { java: 21, springBoot: '4.1', angular: 20 },
+        entities: [],
+        options: {
+          ...demoProject.options,
+          frontend: true,
+        },
+      }),
+    );
+    await runNewCommand(['demo', '--yes', '--no-entities'], { cwd: workspace, logger });
+    const projectRoot = path.join(workspace, 'demo');
+
+    // Entity generation resolves project overrides from the generated project
+    // root, so the versioned overlay lives inside .cleanstack/templates.
+    await writeTemplate(
+      projectRoot,
+      '.cleanstack/templates/angular/versions/angular-20/src/app/models/Entity.ts.hbs',
+      [
+        '// ANGULAR-20-MODEL {{entity.className}}',
+        '{{> entity-version-banner}}',
+        'export interface {{entity.className}} {',
+        '  id: string;',
+        '}',
+        '',
+        '// <cleanstack:user-code id="model.{{entity.variableName}}.custom">',
+        '// </cleanstack:user-code>',
+        '',
+      ].join('\n'),
+    );
+    await writeTemplate(
+      projectRoot,
+      '.cleanstack/templates/partials/versions/angular-20/entity-version-banner.hbs',
+      '// rendered by the Angular {{toolchain.angular.major}} partial\n',
+    );
+    await mkdir(path.join(projectRoot, 'entities'), { recursive: true });
+    await writeFile(
+      path.join(projectRoot, 'entities', 'Product.yaml'),
+      'name: Product\nfields:\n  - name: name\n    type: String\n',
+    );
+
+    await runEntityCommand(['Product', '--frontend'], { cwd: projectRoot, logger });
+
+    const modelPath = path.join(projectRoot, 'demo-ui', 'src', 'app', 'models', 'product.ts');
+    const model20 = await readFile(modelPath, 'utf8');
+    assert.match(model20, /ANGULAR-20-MODEL Product/);
+    assert.match(model20, /rendered by the Angular 20 partial/);
+
+    await writeFile(
+      modelPath,
+      model20.replace(
+        '// </cleanstack:user-code>',
+        '  customAngularHook(): void {}\n// </cleanstack:user-code>',
+      ),
+    );
+
+    // Changing majors must fall back to the shared template while preserving
+    // the matching protected region.
+    const metadataPath = path.join(projectRoot, '.cleanstack', 'project.json');
+    const metadata = JSON.parse(await readFile(metadataPath, 'utf8'));
+    metadata.config.versions = { java: 21, springBoot: '4.1', angular: 22 };
+    await writeFile(metadataPath, `${JSON.stringify(metadata, null, 2)}\n`);
+
+    await runRegenerateCommand(['entity', 'Product', '--frontend'], { cwd: projectRoot, logger });
+
+    const model22 = await readFile(modelPath, 'utf8');
+    assert.doesNotMatch(model22, /ANGULAR-20-MODEL/);
+    assert.match(model22, /export interface Product \{/);
+    assert.match(model22, /name\?: string;/);
+    assert.match(model22, /customAngularHook/);
+  } finally {
     await rm(root, { recursive: true, force: true });
   }
 });

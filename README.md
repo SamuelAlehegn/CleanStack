@@ -1,10 +1,11 @@
 # CleanStack Generator
 
 CleanStack is a local project generator for **Spring Boot + Angular**
-applications. It creates a Spring Boot 4.1 / Java 21 backend and an Angular 22
-frontend from one configuration, then keeps them maintainable with entity
-descriptors, safe regeneration, template overrides, and OpenAPI client
-generation.
+applications. By default it creates a Spring Boot 4.1 / Java 21 backend and an
+Angular 22 frontend from one configuration, then keeps them maintainable with
+entity descriptors, safe regeneration, template overrides, and OpenAPI client
+generation. Use `--java`, `--spring-boot`, and `--angular` to select the other
+supported lines.
 
 The generated code is intentionally plain: constructor injection, explicit
 layers, manual DTO mapping, Flyway or Liquibase migrations, standalone Angular
@@ -32,17 +33,39 @@ generated abstraction layer to learn.
 
 ## Requirements
 
-| Tool              | Version                                                       |
-| ----------------- | ------------------------------------------------------------- |
-| Node.js           | 22 or later for the generator                                 |
-| npm               | Bundled with Node.js 22 or later                              |
-| JDK               | 21 or later for generated Spring Boot projects                |
-| Maven or Gradle   | Maven 3.9+ or Gradle 8.14+, matching the generated project    |
-| Angular Node.js   | `^22.22.3`, `^24.15.0`, or `^26.0.0` for the generated app    |
-| openapi-generator | Java 11+ when generating API clients (run locally or via npx) |
+| Tool              | Version                                                                                               |
+| ----------------- | ----------------------------------------------------------------------------------------------------- |
+| Node.js           | 22 or later for the generator                                                                         |
+| npm               | Bundled with Node.js 22 or later                                                                      |
+| JDK               | Selected Java target (17, 21, or 25; default 21) for generated projects                               |
+| Maven or Gradle   | Maven 3.9+ or Gradle 8.14+, matching the generated project                                            |
+| Angular Node.js   | Engine range declared by the selected Angular major (`^22.22.3`, `^24.15.0`, or `^26.0.0` by default) |
+| openapi-generator | Java 11+ when generating API clients (run locally or via npx)                                         |
 
 Run `cleanstack doctor` to check the tools on the current machine and get
 suggested fixes for anything missing.
+
+## Supported Versions
+
+CleanStack generates projects across a curated, validated version matrix:
+
+| Runtime     | Supported values | Default |
+| ----------- | ---------------- | ------- |
+| Java        | 17, 21, 25       | 21      |
+| Spring Boot | 3.5, 4.0, 4.1    | 4.1     |
+| Angular     | 20, 21, 22       | 22      |
+
+Java and Spring Boot must form a supported pair: Java 17 works only with Spring
+Boot 3.5, Java 25 works with Boot 4.0 or 4.1, and Java 21 works with all three.
+Every Angular major combines with every supported backend pair.
+
+Select versions with `--java`, `--spring-boot`, and `--angular` on
+`cleanstack new`, a `versions` block in configuration, or the corresponding
+`CLEANSTACK_JAVA`, `CLEANSTACK_SPRING_BOOT`, and `CLEANSTACK_ANGULAR` environment
+variables. Use `latest` for the newest supported stack or `lts` for the
+conservative previous-line profile (Java 21 + Spring Boot 4.0 + Angular 21).
+See [Supported versions](docs/VERSIONS.md) for the full matrix, recommendations,
+matrix maintenance, and migration guidance.
 
 ## Quick start
 
@@ -125,8 +148,8 @@ only the backend.
 
 ### Backend
 
-- Java 21 and Spring Boot 4.1.2 with Spring Web MVC, Spring Data JPA, and
-  Bean Validation
+- Java 17, 21, or 25 with Spring Boot 3.5, 4.0, or 4.1 (default: Java 21 +
+  Boot 4.1.2), using Spring Web MVC, Spring Data JPA, and Bean Validation
 - PostgreSQL, MySQL, or H2 configuration with Flyway or Liquibase migrations
 - Layered packages: `controller`, `service`, `domain`, `repository`,
   `web/dto`, `web/mapper`, `config`, and `security`
@@ -134,12 +157,15 @@ only the backend.
 - JWT resource-server security, cookie-based sessions, OIDC
   (Keycloak/Auth0), or no authentication
 - springdoc OpenAPI/Swagger UI and Actuator health endpoints
-- Virtual threads enabled by default
-- Optional Dockerfile and Docker Compose environment
+- Java 17-25 language levels: records on every target, sealed types and pattern
+  matching for Java 21+, and module imports for Java 25
+- Virtual threads enabled for Java 21+ targets
+- Optional Dockerfile and Docker Compose environment built with the selected JDK
 
 ### Frontend
 
-- Angular 22 standalone components, signals, and zoneless change detection
+- Angular 20, 21, or 22 (default: 22) standalone components, signals, and
+  zoneless change detection
 - Page-first structure with lazy-loaded routes and a responsive application shell
 - Entity list, detail, and create/edit pages backed by typed HTTP services
 - Development proxy from `/api` to `http://localhost:8080`
@@ -167,6 +193,7 @@ follow-up code that matches the generated conventions and survives
 | `cleanstack g e <name>`             | Short alias for `cleanstack entity`                        |
 | `cleanstack regenerate`             | Re-render project files while preserving protected regions |
 | `cleanstack regenerate --all`       | Re-render the skeleton and every known entity              |
+| `cleanstack upgrade`                | Upgrade toolchain versions and re-render affected files    |
 | `cleanstack openapi [spec]`         | Generate Angular and optionally Spring API artifacts       |
 | `cleanstack api [spec]`             | Alias for `cleanstack openapi`                             |
 | `cleanstack templates ...`          | List, copy, diff, and reset template overrides             |
@@ -266,6 +293,7 @@ built bundle and demo data without accessing project files.
 | Document                                          | Contents                                                                        |
 | ------------------------------------------------- | ------------------------------------------------------------------------------- |
 | [User guide](docs/GUIDE.md)                       | Installation, project creation, entities, regeneration, Studio, troubleshooting |
+| [Supported versions](docs/VERSIONS.md)            | Version matrix, selection, recommendations, matrix updates, migration notes     |
 | [Architecture](docs/ARCHITECTURE.md)              | Generator modules, pipelines, template engine, generated application design     |
 | [Templates](docs/TEMPLATES.md)                    | Template catalog, context variables, helpers, manifests, overrides              |
 | [Entity descriptors](docs/entity-descriptor.md)   | YAML format, field types, validations, relations                                |
@@ -274,19 +302,22 @@ built bundle and demo data without accessing project files.
 | [OpenAPI integration](docs/OPENAPI.md)            | springdoc, client generation, contract-first workflows, manifests               |
 | [Extensions](docs/EXTENSIONS.md)                  | Adding field types and frontend frameworks without forking the core             |
 | [Comparison](docs/COMPARISON.md)                  | CleanStack versus JHipster, Spring Initializr, Bootify, and Seed4J              |
+| [Version testing](docs/version-testing.md)        | Supported matrix, structural/golden tests, and verification commands            |
 | [Contributing](docs/CONTRIBUTING.md)              | Development setup, tests, conventions, pull request checklist                   |
 
 ## Development
 
 ```sh
-npm run build          # compile the CLI and library to dist/
-npm test               # build, then run the Node test suite
-npm run test:e2e       # opt-in full-stack test; needs Java 21, Maven, network
-npm run lint           # ESLint
-npm run format:check   # Prettier check
-npm run ui:check       # type-check the Studio sources
-npm run ui             # build and start Studio with the local API
-npm run ui:dev         # Vite hot reload plus the local API
+npm run build           # compile the CLI and library to dist/
+npm test                # build, then run the Node test suite
+npm run test:versions   # version matrix unit, structural, and golden tests
+npm run test:e2e        # opt-in full-stack test; needs Java 21, Maven, network
+npm run verify:versions # generate and verify every supported version combination
+npm run lint            # ESLint
+npm run format:check    # Prettier check
+npm run ui:check        # type-check the Studio sources
+npm run ui              # build and start Studio with the local API
+npm run ui:dev          # Vite hot reload plus the local API
 ```
 
 See [Contributing](docs/CONTRIBUTING.md) for the test strategy, repository

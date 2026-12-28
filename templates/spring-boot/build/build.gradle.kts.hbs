@@ -1,6 +1,6 @@
 plugins {
     java
-    id("org.springframework.boot") version "4.1.2"
+    id("org.springframework.boot") version "{{toolchain.springBoot.version}}"
 }
 
 group = "{{project.packageName}}"
@@ -8,8 +8,14 @@ version = "0.0.1-SNAPSHOT"
 
 java {
     toolchain {
-        languageVersion = JavaLanguageVersion.of(21)
+        languageVersion = JavaLanguageVersion.of({{toolchain.java.version}})
     }
+}
+
+tasks.withType<JavaCompile>().configureEach {
+    options.release.set({{toolchain.java.release}})
+    options.encoding = "UTF-8"
+    options.compilerArgs.add("-parameters")
 }
 
 repositories {
@@ -17,18 +23,18 @@ repositories {
 }
 
 dependencies {
-    implementation(platform("org.springframework.boot:spring-boot-dependencies:4.1.2"))
+    implementation(platform("org.springframework.boot:spring-boot-dependencies:{{toolchain.springBoot.version}}"))
 
     implementation("org.springframework.boot:spring-boot-starter-webmvc")
     implementation("org.springframework.boot:spring-boot-starter-validation")
     implementation("org.springframework.boot:spring-boot-starter-data-jpa")
     implementation("org.springframework.boot:spring-boot-starter-actuator")
 {{#if (eq project.options.migrationTool "liquibase")}}
-    implementation("org.liquibase:liquibase-core")
+    implementation("org.springframework.boot:spring-boot-starter-liquibase")
 {{else}}
     implementation("org.springframework.boot:spring-boot-starter-flyway")
 {{/if}}
-    implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:3.2.0")
+    implementation("org.springdoc:springdoc-openapi-starter-webmvc-ui:{{toolchain.springBoot.springdocVersion}}")
 {{#if (or (eq project.options.auth "jwt") (eq project.options.auth "oidc") (eq project.options.auth "keycloak") (eq project.options.auth "auth0"))}}
     implementation("org.springframework.boot:spring-boot-starter-oauth2-resource-server")
 {{/if}}

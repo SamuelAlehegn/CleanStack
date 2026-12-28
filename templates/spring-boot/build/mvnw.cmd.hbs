@@ -24,6 +24,7 @@
 @REM Optional ENV vars
 @REM   MVNW_REPOURL - repo url base for downloading maven distribution
 @REM   MVNW_USERNAME/MVNW_PASSWORD - user and password for downloading maven
+@REM   MVNW_DOWNLOAD_ATTEMPTS - number of download attempts before failing (default 3)
 @REM   MVNW_VERBOSE - true: enable verbose log; others: silence the output
 @REM ----------------------------------------------------------------------------
 
@@ -132,7 +133,27 @@ if ($env:MVNW_USERNAME -and $env:MVNW_PASSWORD) {
   $webclient.Credentials = New-Object System.Net.NetworkCredential($env:MVNW_USERNAME, $env:MVNW_PASSWORD)
 }
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-$webclient.DownloadFile($distributionUrl, "$TMP_DOWNLOAD_DIR/$distributionUrlName") | Out-Null
+$downloadAttempts = 3
+if ($env:MVNW_DOWNLOAD_ATTEMPTS) {
+  $parsedDownloadAttempts = 0
+  if ([int]::TryParse($env:MVNW_DOWNLOAD_ATTEMPTS, [ref]$parsedDownloadAttempts) -and $parsedDownloadAttempts -gt 0) {
+    $downloadAttempts = $parsedDownloadAttempts
+  }
+}
+$downloadAttempt = 1
+while ($true) {
+  try {
+    $webclient.DownloadFile($distributionUrl, "$TMP_DOWNLOAD_DIR/$distributionUrlName")
+    break
+  } catch {
+    if ($downloadAttempt -ge $downloadAttempts) {
+      throw
+    }
+    Write-Warning "Download failed (attempt $downloadAttempt of $downloadAttempts): $($_.Exception.Message)"
+    Start-Sleep -Seconds ($downloadAttempt * 2)
+    $downloadAttempt++
+  }
+}
 
 # If specified, validate the SHA-256 sum of the Maven distribution zip file
 $distributionSha256Sum = (Get-Content -Raw "$scriptDir/.mvn/wrapper/maven-wrapper.properties" | ConvertFrom-StringData).distributionSha256Sum
