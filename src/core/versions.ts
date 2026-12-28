@@ -223,7 +223,7 @@ export const COMPATIBILITY_MATRIX: CompatibilityMatrix = {
     // Newest supported entry in each dimension.
     latest: { java: 25, springBoot: '4.1', angular: 22 },
     // Conservative profile: previous supported line in each dimension. Only
-    // Java has a formal upstream LTS; see docs/version-support-design.md.
+    // Java has a formal upstream LTS; see the support profiles in docs/VERSIONS.md.
     lts: { java: 21, springBoot: '4.0', angular: 21 },
   },
   java: JAVA_RELEASES,

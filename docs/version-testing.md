@@ -1,8 +1,8 @@
 # Version matrix testing
 
-The supported toolchains live in `src/core/versions.ts` and are approved in
-[version-support-design.md](version-support-design.md). This document describes how that matrix
-is verified.
+The supported toolchains live in `src/core/versions.ts` and are summarized in
+[Supported versions](VERSIONS.md). This document describes how that matrix is
+verified.
 
 ## Supported combinations
 
