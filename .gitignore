@@ -10,3 +10,7 @@ pnpm-debug.log*
 !.env.example
 CleanStack.md
 docs/version-support-design.md
+
+# Generated Gradle artifacts inside golden fixture projects
+tests/fixtures/version-golden/**/.gradle/
+tests/fixtures/version-golden/**/build/
