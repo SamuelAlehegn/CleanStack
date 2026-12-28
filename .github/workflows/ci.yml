@@ -22,7 +22,8 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # `macos-latest` is ARM64, which is currently heavily capacity-constrained.
+        os: [ubuntu-latest, windows-latest, macos-26-intel]
         node: [22]
 
     steps:
