@@ -26,6 +26,8 @@ function options(overrides: Partial<GenerationOptions> = {}): GenerationOptions 
     auth: 'jwt',
     buildTool: 'maven',
     docker: false,
+    migrationTool: 'flyway',
+    seed: false,
     dryRun: false,
     outputDir: '.',
     ...overrides,
@@ -84,6 +86,8 @@ const product: EntityConfig = {
     field('active', 'boolean', { required: true }),
   ],
   relations: [relation('category', 'many-to-one', 'Category', { required: true })],
+  seed: false,
+  seedData: [],
 };
 
 const category: EntityConfig = {
@@ -96,6 +100,8 @@ const category: EntityConfig = {
   relations: [
     relation('products', 'one-to-many', 'Product', { inverse: true, mappedBy: 'category' }),
   ],
+  seed: false,
+  seedData: [],
 };
 
 const review: EntityConfig = {
@@ -107,6 +113,8 @@ const review: EntityConfig = {
     field('createdAt', 'LocalDateTime', { required: true, generated: true }),
   ],
   relations: [relation('product', 'many-to-one', 'Product', { required: true })],
+  seed: false,
+  seedData: [],
 };
 
 const note: EntityConfig = {
@@ -119,6 +127,8 @@ const note: EntityConfig = {
     field('createdAt', 'LocalDateTime', { required: true, generated: true }),
   ],
   relations: [],
+  seed: false,
+  seedData: [],
 };
 
 const ACME_ROOT = `${DEMO_WORKSPACE_PATH}/acme-shop`;
